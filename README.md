@@ -37,7 +37,7 @@ snai.it refuses automated visits, so its odds come from [OddsPapi](https://oddsp
 
 ## Best picks and Risky
 
-For every match in the next days the app compares every price from Bet365 and DraftKings: result, double chance, goals, both teams to score, each team's goals and, when published, bets on single players (shots, shots on target, goals, assists, fouls, saves, cards). It works out the chance of each bet, multiplies it by the price, and shows the best value first, one bet per match.
+For every match in the next days the app compares every price from Bet365 and DraftKings: result, double chance, goals, both teams to score, each team's goals and, when published, bets on single players (shots, shots on target, goals, assists, fouls, saves, cards). It works out the chance of each bet, multiplies it by the price, and picks the best value, one bet per match. The picks are listed by date and time.
 
 - **Best picks:** odds from 1.30 to 1.60.
 - **Risky:** odds from 2.00 to 3.50.
