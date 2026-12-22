@@ -5,11 +5,12 @@ import { InputError, parseManual, predictionFrom, slim } from './lib/choice.js';
 
 const KEY = 'football-choices';
 const STALE = 3 * 3_600_000;
+const BOOKS = ['Bet365', 'DraftKings'];
 
 function choices() {
   try {
     const c = JSON.parse(localStorage.getItem(KEY));
-    return { bookmaker: typeof c?.bookmaker === 'string' ? c.bookmaker : 'auto', manual: c?.manual ?? {} };
+    return { bookmaker: BOOKS.includes(c?.bookmaker) ? c.bookmaker : 'auto', manual: c?.manual ?? {} };
   } catch { return { bookmaker: 'auto', manual: {} }; }
 }
 

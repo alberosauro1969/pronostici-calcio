@@ -5,7 +5,9 @@ let data = null;
 let current = null; // { slug, id }
 let draft = false; // true while the user is typing odds, so a refresh does not wipe them
 let request = 0;
-let view = 'matches'; // or 'picks'
+const VIEWS = ['matches', 'picks', 'risky', 'live'];
+let view = 'matches';
+const narrow = window.matchMedia('(max-width: 800px)'); // phones show one column at a time
 
 /** Builds an element. Text is always inserted as text, never as HTML. */
 function el(tag, props = {}, ...children) {
@@ -72,53 +74,178 @@ const result = (m) => (m.home.score !== null && m.away.score !== null ? `${m.hom
 
 const logo = (t) => (t.logo ? el('img', { src: t.logo, alt: '', loading: 'lazy', onerror: (e) => { e.target.style.visibility = 'hidden'; } }) : el('span', { class: 'nologo' }));
 
+function priceNote(x) {
+  if (x.value >= 0) return ['good', `Good price: worth ${dec(x.fair, 2)}`];
+  if (x.value > -0.05) return ['', `Close to its worth (${dec(x.fair, 2)})`];
+  return ['low', `Pays less than its worth (${dec(x.fair, 2)})`];
+}
+
 function pickCard(x) {
   const m = data.matches.find((y) => y.id === x.id);
-  if (!m || m.date <= Date.now()) return null;
-  const good = x.snai && x.snai.value >= 0;
+  if (!m || m.state !== 'pre' || m.date <= Date.now()) return null;
+  const [tone, note] = priceNote(x);
   return el('button', { class: 'pickcard', type: 'button', onclick: () => open(x.slug, x.id) },
     el('div', { class: 'top' }, el('span', {}, `${m.competition} · ${new Date(m.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${time(m)}`)),
     el('div', { class: 'pair' }, logo(m.home), el('span', {}, `${m.home.name} – ${m.away.name}`), logo(m.away)),
-    el('div', { class: 'call' }, el('b', {}, x.text), el('span', { class: 'chance' }, pct(x.p))),
+    el('div', { class: 'call' }, el('b', {}, x.text), el('span', { class: 'odds' }, el('strong', {}, dec(x.price, 2)), el('small', {}, x.book))),
     el('div', { class: 'meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.round(x.p * 100)}%` })),
-    x.snai ? el('div', { class: `price ${good ? 'good' : ''}` }, `Snai pays ${dec(x.snai.price, 2)}: ${good ? 'a fair price or better' : 'less than it is worth'} (worth it from ${dec(x.minOdds, 2)})`)
-      : el('div', { class: 'price' }, `Worth it only at odds of ${dec(x.minOdds, 2)} or more`),
-    x.background.length > 0 && el('ul', { class: 'plain small muted' }, x.background.map((t) => el('li', {}, t))));
+    el('div', { class: 'facts' }, el('span', {}, el('b', {}, pct(x.p)), ' chance'), el('span', { class: tone }, note)),
+    x.others.length > 0 && el('div', { class: 'small muted' }, `Also ${x.others.map((o) => `${dec(o.price, 2)} at ${o.book}`).join(', ')}`),
+    x.background.length > 0 && el('ul', { class: 'plain small muted' }, x.background.map((s) => el('li', {}, s))));
 }
 
-function picksView() {
-  const { safe = [], bold = [] } = data.picks ?? {};
-  const group = (title, text, list) => {
-    const cards = list.map(pickCard).filter(Boolean);
-    return el('section', { class: 'group' }, el('h2', {}, title), el('p', { class: 'small muted' }, text),
-      cards.length ? el('div', { class: 'cards' }, cards) : el('p', { class: 'muted' }, 'None right now. They appear once bookmakers publish odds.'));
+const PAGES = {
+  picks: {
+    range: 'best', title: 'Best picks', text: 'Odds between 1.30 and 1.60. The best-value bet of each match, best first.', players: 'Player bets, 1.30 to 1.60',
+    test: 'In a test on 735 past matches these match bets came in 69% of the time and roughly broke even. Player bets came in 64% of the time and lost about 8%.',
+  },
+  risky: {
+    range: 'risky', title: 'Risky bets', text: 'Odds between 2.00 and 3.50. Expect most of these to lose.', players: 'Risky player bets',
+    test: 'In a test on 735 past matches about four in ten of these came in, and they lost about 5% overall. Above 3.50 the losses were much bigger, so those are left out.',
+  },
+};
+
+function betsView(name) {
+  const page = PAGES[name];
+  const { top = [], players = [] } = data.picks?.[page.range] ?? {};
+  const cards = (list, none) => { const c = list.map(pickCard).filter(Boolean); return c.length ? el('div', { class: 'cards' }, c) : el('p', { class: 'muted' }, none); };
+  const r = data.accuracy.bets?.[page.range];
+  return el('div', { class: 'inner page' },
+    el('div', {}, el('h2', { class: 'title' }, page.title), el('p', { class: 'muted' }, page.text, data.picks?.compared ? ` ${data.picks.compared.toLocaleString('en-GB')} prices from Bet365 and DraftKings compared.` : '')),
+    cards(top, 'Nothing in this range right now. Bets appear once bookmakers publish their odds.'),
+    el('div', {}, el('h2', { class: 'title second' }, page.players), el('p', { class: 'muted' }, 'Only regular starters. Check the line-up before playing.')),
+    cards(players, 'No player bets right now. Bookmakers publish them a few days before the match.'),
+    el('p', { class: 'source' }, r?.n ? `Results so far: ${r.hits} of ${r.n} came in (${pct(r.hits / r.n)}, ${pct(r.expected / r.n)} expected), ${r.profit >= 0 ? 'won' : 'lost'} ${dec(Math.abs(r.profit / r.n) * 100)}% of the money staked. ` : '',
+      page.test, ' Odds change, so check them at the bookmaker. 18+, only stake what you can afford to lose.'));
+}
+
+/* ---------- live scores ---------- */
+
+const LIVE_URL = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard';
+const live = new Map(); // the latest score of each match, straight from the source
+let liveError = false;
+let liveAt = null;
+
+function readLive(e) {
+  const c = e.competitions?.[0];
+  const side = (w) => c?.competitors?.find((x) => x.homeAway === w);
+  const [h, a] = [side('home'), side('away')];
+  const type = e.status?.type;
+  if (!h || !a || !type) return null;
+  const started = type.state !== 'pre';
+  const score = (x) => (started && x.score !== undefined && x.score !== '' ? Number(x.score) : null);
+  const events = (c.details ?? []).filter((x) => (x.scoringPlay || x.redCard) && !x.shootout).map((x) => ({
+    home: String(x.team?.id) === String(h.team?.id), red: !x.scoringPlay, minute: x.clock?.displayValue ?? '',
+    name: `${x.athletesInvolved?.[0]?.shortName ?? x.athletesInvolved?.[0]?.displayName ?? (x.scoringPlay ? 'Goal' : 'Red card')}${x.ownGoal ? ' (own goal)' : x.penaltyKick && x.scoringPlay ? ' (pen.)' : ''}`,
+  }));
+  return {
+    state: type.state, off: /POSTPONED|CANCELED|CANCELLED|ABANDONED|SUSPENDED/.test(type.name ?? ''), events, home: score(h), away: score(a),
+    status: type.state === 'in' && !/^HT|half.?time/i.test(type.shortDetail ?? '') ? e.status.displayClock || type.shortDetail : type.shortDetail ?? '',
   };
-  const r = data.accuracy.picks;
-  return el('div', { class: 'inner picks' },
-    group('Most likely to come in', 'One pick per match, the likeliest of 12 kinds of bet.', safe),
-    group('Higher odds, riskier', 'Close to a coin toss: expect about four in ten to fail.', bold),
-    el('p', { class: 'source' }, r?.n ? `Likeliest picks so far: ${r.hits} of ${r.n} came in (${pct(r.hits / r.n)}, ${pct(r.expected / r.n)} expected). ` : '',
-      'In a test on 4,248 past matches the likeliest picks came in 76% of the time, as predicted. Betting on them at average odds still lost about 3%, because of the bookmaker\'s margin. 18+, only stake what you can afford to lose.'));
+}
+
+/** Puts the current score into a match from the (older) published data. */
+function withLive(m) {
+  const x = live.get(m.id);
+  if (!x || (x.state === 'pre' && m.state !== 'pre')) return m;
+  return Object.assign(m, { state: x.state, off: x.off, status: x.status, home: { ...m.home, score: x.home }, away: { ...m.away, score: x.away } });
+}
+
+async function loadLive() {
+  const now = Date.now();
+  if (!data || !(view === 'live' || data.matches.some((m) => m.date < now && m.date > now - 4 * 36e5))) return;
+  const day = (t) => new Date(t).toISOString().slice(0, 10).replaceAll('-', '');
+  try {
+    // Days are counted in American time at the source, so ask for the days around now.
+    const lists = await Promise.all([...new Set([day(now - 12 * 36e5), day(now)])].map(async (d) => {
+      const res = await fetch(`${LIVE_URL}?dates=${d}&limit=500`, { signal: AbortSignal.timeout(15_000), referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error('live scores');
+      return (await res.json()).events ?? [];
+    }));
+    const known = new Set(data.matches.map((m) => m.id));
+    for (const e of lists.flat()) if (known.has(String(e.id))) { const x = readLive(e); if (x) live.set(String(e.id), x); }
+    liveError = false;
+    liveAt = Date.now();
+  } catch { liveError = true; }
+  data.matches.forEach(withLive);
+  render();
+}
+
+function liveRow(m) {
+  const x = live.get(m.id);
+  const on = m.state === 'in' && !m.off;
+  const shown = m.state !== 'pre' && m.home.score !== null;
+  const p = localStorage.getItem('livePercent') === '1' ? m.prediction : null;
+  const events = (home) => (x?.events ?? []).filter((e) => e.home === home).map((e) => el('div', {}, el('span', { class: e.red ? 'redcard' : 'goal', role: 'img', 'aria-label': e.red ? 'Red card' : 'Goal' }), `${e.name} ${e.minute}`));
+  return el('button', { class: `liverow ${on ? 'on' : ''}`, type: 'button', onclick: () => open(m.slug, m.id) },
+    el('div', { class: 'top' }, el('span', {}, m.competition), el('b', { class: on ? 'clock' : '' }, m.off ? 'Postponed' : on ? m.status : m.state === 'post' ? 'Final' : time(m))),
+    el('div', { class: 'board' }, el('div', { class: 'team' }, logo(m.home), el('span', {}, m.home.name)),
+      el('div', { class: 'result' }, shown ? `${m.home.score} - ${m.away.score}` : '–'), el('div', { class: 'team right' }, el('span', {}, m.away.name), logo(m.away))),
+    x?.events.length > 0 && el('div', { class: 'events' }, el('div', {}, events(true)), el('div', {}, events(false))),
+    p && el('div', { class: 'before' }, bar(m), el('div', { class: 'nums' }, whole(p).map((n, i) => el('span', {}, `${['Home', 'Draw', 'Away'][i]} ${n}%`)))));
+}
+
+function liveView() {
+  const now = Date.now();
+  const today = data.matches.filter((m) => m.state === 'in' || dayKey(m.date) === dayKey(now) || (m.date < now && m.date > now - 6 * 36e5));
+  const group = (title, list) => list.length > 0 && el('section', {}, el('h2', { class: 'title second' }, title), el('div', { class: 'livegrid' }, list.map(liveRow)));
+  const next = data.matches.find((m) => m.date > now && !today.includes(m));
+  const percent = localStorage.getItem('livePercent') === '1';
+  return el('div', { class: 'inner page' },
+    el('div', { class: 'livehead' }, el('h2', { class: 'title' }, 'Live scores'),
+      el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: percent, onchange: (e) => { localStorage.setItem('livePercent', e.target.checked ? '1' : '0'); render(); } }), 'Show percentages')),
+    group('Playing now', today.filter((m) => m.state === 'in' && !m.off)),
+    group('Later today', today.filter((m) => m.state === 'pre' && !m.off)),
+    group('Finished', today.filter((m) => m.state === 'post' || m.off)),
+    !today.length && el('p', { class: 'muted' }, `No matches today.${next ? ` The next one is ${next.home.name} – ${next.away.name}, ${dayName(next.date)} at ${time(next)}.` : ''}`),
+    el('p', { class: 'source' }, liveError ? 'The live scores cannot be reached right now. Trying again in half a minute.' : `Scores refresh every 30 seconds while this page is open.${liveAt ? ` Last update ${new Date(liveAt).toLocaleTimeString('en-GB')}.` : ''}${percent ? ' Percentages are the prediction from before kick-off.' : ''}`));
+}
+
+/* ---------- pages ---------- */
+
+const pageView = () => (view === 'live' ? liveView() : betsView(view === 'risky' ? 'risky' : 'picks'));
+
+/** Replaces a scrolling box's content without losing the reader's place or the focused control. */
+function refill(box, ...content) {
+  const top = box.scrollTop;
+  const at = box.contains(document.activeElement) ? [...box.querySelectorAll('button, input, a')].indexOf(document.activeElement) : -1;
+  box.replaceChildren(...content);
+  box.scrollTop = top;
+  if (at >= 0) box.querySelectorAll('button, input, a')[at]?.focus({ preventScroll: true });
+}
+
+/** Wide screens: matches on the left, the chosen page or match on the right. Phones: one at a time. */
+function render() {
+  if (!data) return;
+  renderList();
+  if (!current && !narrow.matches) refill($('detail'), pageView());
+}
+
+function closeMatch() {
+  current = null;
+  draft = false;
+  request++; // an analysis still loading must not reappear
+  document.body.classList.remove('open');
+  $('detail').dataset.id = '';
+  $('detail').replaceChildren();
+  history.replaceState(null, '', view === 'matches' ? '#' : `#${view}`);
 }
 
 function show(v) {
   view = v;
-  for (const t of ['matches', 'picks']) $(`tab-${t}`).setAttribute('aria-pressed', String(v === t));
-  document.body.classList.toggle('view-picks', v === 'picks');
-  if (!data) return;
-  renderList();
+  for (const t of VIEWS) $(`tab-${t}`).setAttribute('aria-pressed', String(v === t));
+  document.body.classList.toggle('on-page', v !== 'matches');
+  closeMatch();
+  render();
   $('list').scrollTop = 0;
-}
-
-/** With no match open, wide screens show the picks beside the list. */
-function renderHome() {
-  if (!current && data) $('detail').replaceChildren(picksView());
+  $('detail').scrollTop = 0;
+  if (v === 'live') loadLive();
 }
 
 /* ---------- list ---------- */
 
 function renderList() {
-  if (view === 'picks') { const top = $('list').scrollTop; $('list').replaceChildren(picksView()); $('list').scrollTop = top; return; }
+  if (view !== 'matches' && narrow.matches) { refill($('list'), pageView()); return; }
   const comp = $('competition').value;
   const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const q = plain($('search').value.trim());
@@ -133,7 +260,7 @@ function renderList() {
     if (dayKey(m.date) !== day) { day = dayKey(m.date); out.push(el('div', { class: 'day' }, dayName(m.date))); }
     const p = m.prediction;
     const n = p && whole(p);
-    const live = m.off ? 'Postponed' : m.state === 'in' ? `Live ${result(m)}` : m.state === 'post' ? `Final ${result(m)}` : null;
+    const live = m.off ? 'Postponed' : m.state === 'in' ? `${m.status} · ${result(m)}` : m.state === 'post' ? `Final ${result(m)}` : null;
     const b = el('button', { class: 'match', 'aria-current': String(current?.id === m.id), onclick: () => open(m.slug, m.id) },
       el('div', { class: 'top' }, el('span', {}, `${time(m)} · ${m.competition}`), live && el('b', {}, live)),
       el('div', { class: 'teams' },
@@ -154,9 +281,8 @@ function renderHeader() {
   const s = $('bookmaker');
   if (document.activeElement !== s) {
     s.replaceChildren(
-      el('option', { value: 'auto' }, 'Automatic (recommended)'),
-      el('optgroup', { label: 'Live odds' }, data.settings.live.map((b) => el('option', { value: b }, b))),
-      el('optgroup', { label: 'Updated less often' }, data.settings.bookmakers.filter((b) => !data.settings.live.includes(b)).map((b) => el('option', { value: b }, b))));
+      el('option', { value: 'auto' }, 'Both (recommended)'),
+      ...data.settings.bookmakers.map((b) => el('option', { value: b }, b)));
     s.value = data.settings.bookmaker;
   }
   const c = $('competition');
@@ -256,12 +382,18 @@ function absenceCard(d) {
 const link = (href, text) => el('a', { href: /^https?:\/\//.test(href) ? href : null, target: '_blank', rel: 'noopener noreferrer' }, text);
 const ago = (t) => { const h = (Date.now() - t) / 36e5; return h < 1 ? 'just now' : h < 24 ? `${Math.floor(h)} h ago` : `${Math.floor(h / 24)} d ago`; };
 const TOPIC = { injury: 'Injury', suspension: 'Suspension', return: 'Return', lineup: 'Line-up', coach: 'Coach' };
-const newsList = (list) => (list.length ? el('ul', { class: 'plain' }, list.map((n) => el('li', {},
-  n.topics.slice(0, 2).map((t) => el('span', { class: 'tag topic' }, TOPIC[t])), link(n.link, n.title), el('span', { class: 'small muted' }, ` ${n.source}${n.source ? ', ' : ''}${ago(n.date)}`))))
+const NEWS_SHOWN = 4;
+const newsItem = (n) => el('li', {}, el('a', { class: 'newsitem', href: /^https?:\/\//.test(n.link) ? n.link : null, target: '_blank', rel: 'noopener noreferrer' },
+  el('span', { class: 'newsmeta' }, n.topics.slice(0, 1).map((t) => el('span', { class: `chip ${t}` }, TOPIC[t])), [n.source, ago(n.date)].filter(Boolean).join(' · ')),
+  el('span', { class: 'headline' }, n.title)));
+const newsList = (list) => (list.length ? [el('ul', { class: 'news' }, list.slice(0, NEWS_SHOWN).map(newsItem)),
+  list.length > NEWS_SHOWN && el('details', {}, el('summary', {}, `${list.length - NEWS_SHOWN} more`), el('ul', { class: 'news' }, list.slice(NEWS_SHOWN).map(newsItem)))]
   : el('p', { class: 'muted' }, 'No recent headlines.'));
 
 function newsCard(d) {
-  return card('Latest news', d.matchNews.length > 0 && el('div', { style: 'margin-bottom:16px' }, el('h3', {}, 'About this match'), newsList(d.matchNews)), two(d, (t) => newsList(t.news)));
+  const section = (title, img, list) => el('div', { class: 'newsgroup' }, el('h3', {}, img, title), newsList(list));
+  return card('Latest news', d.matchNews.length > 0 && section('About this match', null, d.matchNews),
+    el('div', { class: 'two' }, section(d.home.name, logo(d.home), d.homeTeam.news), section(d.away.name, logo(d.away), d.awayTeam.news)));
 }
 
 function lineupCard(d) {
@@ -322,7 +454,7 @@ function renderDetail(d, keepScroll) {
   const box = $('detail');
   const top = box.scrollTop;
   box.replaceChildren(el('div', { class: 'inner' },
-    el('button', { class: 'back', onclick: () => { document.body.classList.remove('open'); current = null; history.replaceState(null, '', '#'); renderList(); renderHome(); } }, '← Back'),
+    el('button', { class: 'back', onclick: () => { closeMatch(); render(); } }, `← ${{ matches: 'Back', picks: 'Back to best picks', risky: 'Back to risky bets', live: 'Back to live scores' }[view]}`),
     headCard(d), predictionCard(d), d.reasons.length > 0 && card('Why', el('ul', {}, d.reasons.map((r) => el('li', {}, r)))),
     lineupCard(d), absenceCard(d), newsCard(d), oddsCard(d), statsCard(d), formCard(d), modelCard(d),
     d.problems.length > 0 && el('p', { class: 'source warn' }, `Missing right now: ${d.problems.join('; ')}.`),
@@ -333,7 +465,7 @@ function renderDetail(d, keepScroll) {
 /* ---------- loading ---------- */
 
 async function loadList() {
-  try { data = await api('/api/matches'); renderHeader(); renderList(); renderHome(); }
+  try { data = await api('/api/matches'); data.matches.forEach(withLive); renderHeader(); render(); loadLive(); }
   catch (e) {
     notice(e.message);
     if (!data) $('list').replaceChildren(el('p', { class: 'muted pad' }, 'The matches could not be loaded. Trying again in a minute.'));
@@ -347,7 +479,11 @@ async function loadDetail() {
   try {
     const d = await api(`/api/match/${slug}/${id}`);
     if (mine !== request || current?.id !== id || draft) return; // the user has moved on
+    withLive(d);
+    if (d.state !== 'pre') d.started = true;
+    const openNews = [...$('detail').querySelectorAll('details')].map((x) => x.open);
     renderDetail(d, $('detail').dataset.id === id);
+    if ($('detail').dataset.id === id) $('detail').querySelectorAll('details').forEach((x, i) => { x.open = openNews[i] ?? false; });
     $('detail').dataset.id = id;
   } catch (e) {
     if (mine !== request) return;
@@ -369,8 +505,8 @@ function open(slug, id) {
   loadDetail();
 }
 
-$('tab-matches').addEventListener('click', () => show('matches'));
-$('tab-picks').addEventListener('click', () => show('picks'));
+for (const v of VIEWS) $(`tab-${v}`).addEventListener('click', () => show(v));
+narrow.addEventListener('change', render);
 $('competition').addEventListener('change', renderList);
 $('search').addEventListener('input', () => data && renderList());
 $('bookmaker').addEventListener('change', async (e) => {
@@ -383,5 +519,7 @@ $('bookmaker').addEventListener('change', async (e) => {
 loadList();
 const hash = /^#([\w.]+)\/(\d+)$/.exec(location.hash);
 if (hash) open(hash[1], hash[2]);
+else if (VIEWS.includes(location.hash.slice(1))) show(location.hash.slice(1));
+setInterval(() => { if (!document.hidden && view === 'live') loadLive(); }, 30_000);
 setInterval(() => { if (!document.hidden) { loadList(); loadDetail(); } }, 60_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadList(); loadDetail(); } });
