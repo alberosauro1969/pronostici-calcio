@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Football predictions</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><span aria-hidden="true">⚽</span> Football predictions</h1>
+  <div id="record" class="muted"></div>
+  <label class="field">Odds from
+    <select id="bookmaker"></select>
+  </label>
+</header>
+<div id="notice" role="status" hidden></div>
+<main>
+  <section id="side" aria-label="Matches">
+    <div class="tabs" role="group" aria-label="View">
+      <button id="tab-matches" type="button" aria-pressed="true">Matches</button>
+      <button id="tab-picks" type="button" aria-pressed="false">Best picks</button>
+    </div>
+    <div class="filters">
+      <select id="competition" aria-label="Competition"><option value="">All competitions</option></select>
+      <input id="search" type="search" placeholder="Find a team" aria-label="Find a team">
+    </div>
+    <div class="key" aria-hidden="true"><span><i class="home"></i>Home win</span><span><i class="draw"></i>Draw</span><span><i class="away"></i>Away win</span></div>
+    <div id="list"><p class="muted pad">Loading matches…</p></div>
+  </section>
+  <section id="detail" aria-label="Match analysis" tabindex="-1"><p class="muted pad">Choose a match to see its prediction, news and statistics.</p></section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
