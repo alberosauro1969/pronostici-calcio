@@ -39,7 +39,8 @@ snai.it refuses automated visits, so its odds come from [OddsPapi](https://oddsp
 
 For every match in the next days the app compares every price from Bet365 and DraftKings: result, double chance, goals, both teams to score, each team's goals and, when published, bets on single players (shots, shots on target, goals, assists, fouls, saves, cards). It works out the chance of each bet, multiplies it by the price, and picks the best value, one bet per match. The picks are listed by date and time.
 
-- **Best picks:** odds from 1.30 to 1.60.
+- **Best bet of this match:** every match with odds shows its own best-value bet at 1.30 to 1.60, or the best match bet from 1.20 to 2.00 if there is none.
+- **Best picks:** the strongest bets across all matches, at odds from 1.30 to 1.60.
 - **Risky:** odds from 2.00 to 3.50.
 
 Player bets are only for regular starters, using their team's last five matches. Players reported as doubtful, or not in the official line-up, are left out when the app knows about it.
@@ -87,6 +88,8 @@ The app also keeps its own track record: it saves each prediction before kick-of
 ## As a website
 
 `node bot.js site` writes the whole app as plain pages into the `site` folder. On GitHub, `.github/workflows/site.yml` does this about every half hour and publishes the result with GitHub Pages, so no computer of yours has to stay on.
+
+New code is published only if every test passes, and each update is checked for missing matches, impossible percentages and odds outside their range. If something is wrong nothing is published: the last good version stays online, and GitHub reports the failed run.
 
 1. Put this folder in a **public** GitHub repository, with `main` as its branch, including the `.github` folder.
 2. In the repository, open *Settings > Pages* and set *Source* to **GitHub Actions**.
