@@ -18,10 +18,11 @@ import { Tracker } from './track.js';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const AHEAD = 14 * DAY;
-const CUP_AHEAD = 60 * DAY; // European cups pause for weeks, so look further for their next round
+const NEXT_AHEAD = 60 * DAY; // some competitions pause for weeks, so look further for their next round
 const BET_AHEAD = 4 * DAY; // player bets are published a few days before the match
 const BET_MATCHES = 60;
 export const BOOKMAKERS = ['Bet365', 'DraftKings']; // the ones always listed
+const LISTED = COMPETITIONS.filter((c) => !c.hidden);
 const COMP = Object.fromEntries(COMPETITIONS.map((c) => [c.slug, c]));
 const LANG = Object.fromEntries(COMPETITIONS.filter((c) => c.csv).map((c) => [c.csv, c.lang]));
 
@@ -149,7 +150,7 @@ export function createEngine({
     return x && { pHome: x.p[0], pDraw: x.p[1], pAway: x.p[2], over25: x.over25, btts: x.btts, score: x.score, source: x.source, label: 'Saved before kick-off', missing: null };
   };
 
-  /** The next two weeks or, for a cup that is on a break, its next round. */
+  /** The next two weeks or, for a competition on a long break, its next round. */
   const nextRound = (list, to) => {
     const near = list.filter((m) => m.date <= to);
     if (near.some((m) => m.state === 'pre')) return near;
@@ -172,10 +173,9 @@ export function createEngine({
     const from = Math.min(new Date().setHours(0, 0, 0, 0), Date.now() - 3 * HOUR); // keeps late games on after midnight
     const to = Date.now() + AHEAD;
     const problems = [];
-    const lists = await Promise.all(COMPETITIONS.map(async (c) => {
+    const lists = await Promise.all(LISTED.map(async (c) => {
       let list;
-      const cup = c.slug.startsWith('uefa.');
-      try { list = await espn.fixtures(c.slug, from, cup ? Date.now() + CUP_AHEAD : to); if (cup) list = nextRound(list, to); } catch (e) { problems.push(`${c.name}: ${e.message}`); return []; }
+      try { list = await espn.fixtures(c.slug, from, c.next ? Date.now() + NEXT_AHEAD : to); if (c.next) list = nextRound(list, to); } catch (e) { problems.push(`${c.name}: ${e.message}`); return []; }
       // Games in progress or starting soon get fresher data.
       const now = Date.now();
       const urgent = list.filter((m) => m.date < now + 3 * HOUR && m.date > now - 4 * HOUR);
@@ -184,7 +184,7 @@ export function createEngine({
       const byId = new Map(fresh.map((m) => [m.id, m]));
       return list.map((m) => byId.get(m.id) ?? m);
     }));
-    if (problems.length === COMPETITIONS.length) throw new Error(`No match data: ${problems[0]}`);
+    if (problems.length === LISTED.length) throw new Error(`No match data: ${problems[0]}`);
     return { list: lists.flat(), problems };
   }
 

@@ -10,21 +10,22 @@ const SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const MIN = 60_000;
 
 // `csv` is the league's code in the results feed; `lang` picks the language of the news search.
+// `next`: during a long break, show the next round. `hidden`: not listed, only used for the figures of its clubs in cups.
 export const COMPETITIONS = [
   { slug: 'ita.1', name: 'Serie A', csv: 'I1', lang: 'it' },
   { slug: 'ita.super_cup', name: 'Supercoppa Italiana', lang: 'it' },
-  { slug: 'ita.coppa_italia', name: 'Coppa Italia', lang: 'it' },
-  { slug: 'uefa.champions', name: 'Champions League' },
-  { slug: 'uefa.europa', name: 'Europa League' },
-  { slug: 'uefa.europa.conf', name: 'Conference League' },
+  { slug: 'ita.coppa_italia', name: 'Coppa Italia', lang: 'it', next: true },
+  { slug: 'uefa.champions', name: 'Champions League', next: true },
+  { slug: 'uefa.europa', name: 'Europa League', next: true },
+  { slug: 'uefa.europa.conf', name: 'Conference League', next: true },
   { slug: 'eng.1', name: 'Premier League', csv: 'E0', lang: 'en' },
   { slug: 'esp.1', name: 'La Liga', csv: 'SP1', lang: 'es' },
-  { slug: 'ger.1', name: 'Bundesliga', csv: 'D1', lang: 'de' },
+  { slug: 'ger.1', name: 'Bundesliga', csv: 'D1', lang: 'de', next: true },
   { slug: 'fra.1', name: 'Ligue 1', csv: 'F1', lang: 'fr' },
   { slug: 'ita.2', name: 'Serie B', csv: 'I2', lang: 'it' },
-  { slug: 'eng.2', name: 'Championship', csv: 'E1', lang: 'en' },
+  { slug: 'eng.2', name: 'Championship', csv: 'E1', lang: 'en', hidden: true },
   { slug: 'ned.1', name: 'Eredivisie', csv: 'N1', lang: 'nl' },
-  { slug: 'por.1', name: 'Primeira Liga', csv: 'P1', lang: 'pt' },
+  { slug: 'por.1', name: 'Primeira Liga', csv: 'P1', lang: 'pt', hidden: true },
   { slug: 'eng.fa', name: 'FA Cup', lang: 'en' },
   { slug: 'eng.league_cup', name: 'League Cup', lang: 'en' },
   { slug: 'esp.copa_del_rey', name: 'Copa del Rey', lang: 'es' },
