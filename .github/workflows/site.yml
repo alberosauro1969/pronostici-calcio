@@ -31,6 +31,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # New code is published only if every test passes.
+      - if: github.event_name == 'push'
+        run: node --test test/bot.test.js
       # Keeps Snai's odds between runs, so the free monthly requests are enough.
       - uses: actions/cache@v6
         with:
