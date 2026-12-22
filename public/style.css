@@ -182,3 +182,6 @@ td:not(:first-child) { white-space: nowrap; }
   .versus .name { font-size: 16px; }
 }
 .betday { margin: 0 0 10px; font-size: 1rem; color: var(--accent); }
+.single { display: grid; gap: 8px; }
+.rowpick { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--line-2); font-size: 13px; }
+.rowpick b { color: var(--accent); }

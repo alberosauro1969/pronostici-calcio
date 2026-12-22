@@ -81,15 +81,31 @@ function priceNote(x) {
 }
 
 function pickCard({ x, m }) {
-  const [tone, note] = priceNote(x);
   return el('button', { class: 'pickcard', type: 'button', onclick: () => open(x.slug, x.id) },
     el('div', { class: 'top' }, el('span', {}, `${m.competition} · ${new Date(m.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${time(m)}`)),
     el('div', { class: 'pair' }, logo(m.home), el('span', {}, `${m.home.name} – ${m.away.name}`), logo(m.away)),
+    betBody(x));
+}
+
+function betBody(x) {
+  const [tone, note] = x.won === true ? ['good', 'Came in'] : x.won === false ? ['low', 'Did not come in'] : x.won === null ? ['', 'Did not play: stake returned'] : x.value === undefined ? ['', 'Chosen before kick-off'] : priceNote(x);
+  return [
     el('div', { class: 'call' }, el('b', {}, x.text), el('span', { class: 'odds' }, el('strong', {}, dec(x.price, 2)), el('small', {}, x.book))),
     el('div', { class: 'meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.round(x.p * 100)}%` })),
     el('div', { class: 'facts' }, el('span', {}, el('b', {}, pct(x.p)), ' chance'), el('span', { class: tone }, note)),
-    x.others.length > 0 && el('div', { class: 'small muted' }, `Also ${x.others.map((o) => `${dec(o.price, 2)} at ${o.book}`).join(', ')}`),
-    x.background.length > 0 && el('ul', { class: 'plain small muted' }, x.background.map((s) => el('li', {}, s))));
+    x.others?.length > 0 && el('div', { class: 'small muted' }, `Also ${x.others.map((o) => `${dec(o.price, 2)} at ${o.book}`).join(', ')}`),
+    x.background?.length > 0 && el('ul', { class: 'plain small muted' }, x.background.map((s) => el('li', {}, s)))];
+}
+
+/** The one bet with the best value in this match. Best picks compares these across all matches. */
+function singleCard(d) {
+  const x = data?.matches.find((m) => m.id === d.id)?.single;
+  if (d.off || (!x && d.started)) return null;
+  if (!x) return card('Best bet of this match', el('p', { class: 'muted' }, 'It appears once bookmakers publish their odds.'));
+  const r = data.accuracy.bets?.single;
+  return card('Best bet of this match', el('div', { class: 'single' }, betBody(x)),
+    el('p', { class: 'source' }, r?.n ? `Results so far, all matches: ${r.hits} of ${r.n} came in, ${r.profit >= 0 ? 'won' : 'lost'} ${dec(Math.abs(r.profit / r.n) * 100)}% of the money staked. ` : '',
+      d.started ? '' : 'The best value among the bets on this match. The strongest of all matches are in Best picks.'));
 }
 
 /** The bets still open, by kick-off time, under a heading for each day. */
@@ -276,7 +292,8 @@ function renderList() {
         el('div', { class: 'names' }, [m.home, m.away].map((t) => el('div', {}, logo(t), el('span', {}, t.name)))),
         p && el('div', { class: 'score', title: 'Predicted score' }, p.score.split('-').map((g) => el('span', {}, g)))),
       p ? [bar(m), el('div', { class: 'nums' }, n.map((x) => el('span', {}, `${x}%`)))]
-        : el('div', { class: 'small muted' }, m.state === 'pre' && !m.off ? 'No odds published yet' : 'No prediction was saved before kick-off'));
+        : el('div', { class: 'small muted' }, m.state === 'pre' && !m.off ? 'No odds published yet' : 'No prediction was saved before kick-off'),
+      m.single && !m.off && el('div', { class: 'rowpick' }, el('span', {}, el('span', { class: 'muted' }, 'Best bet: '), m.single.won === true ? '✓ ' : m.single.won === false ? '✗ ' : '', m.single.text), el('b', {}, dec(m.single.price, 2))));
     b.dataset.id = m.id;
     out.push(b);
   }
@@ -464,7 +481,7 @@ function renderDetail(d, keepScroll) {
   const top = box.scrollTop;
   box.replaceChildren(el('div', { class: 'inner' },
     el('button', { class: 'back', onclick: () => { closeMatch(); render(); } }, `← ${{ matches: 'Back', picks: 'Back to best picks', risky: 'Back to risky bets', live: 'Back to live scores' }[view]}`),
-    headCard(d), predictionCard(d), d.reasons.length > 0 && card('Why', el('ul', {}, d.reasons.map((r) => el('li', {}, r)))),
+    headCard(d), singleCard(d), predictionCard(d), d.reasons.length > 0 && card('Why', el('ul', {}, d.reasons.map((r) => el('li', {}, r)))),
     lineupCard(d), absenceCard(d), newsCard(d), oddsCard(d), statsCard(d), formCard(d), modelCard(d),
     d.problems.length > 0 && el('p', { class: 'source warn' }, `Missing right now: ${d.problems.join('; ')}.`),
     el('p', { class: 'small muted' }, `Updated at ${new Date(d.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}. This page refreshes by itself. A prediction is a probability, not a certainty.`)));
