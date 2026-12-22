@@ -25,23 +25,40 @@ Open a match to see:
 
 Use the **Odds from** menu at the top.
 
-- **Automatic** averages the live bookmakers available. Recommended.
-- **Bet365** and **DraftKings** are live.
-- **Bwin, Betfred, BetVictor, Paddy Power, Sky Bet, Betfair Exchange** and the market average come from a file updated about twice a week, so they are often missing or older.
-- **Snai** needs a free key, see below.
+- **Both** averages Bet365 and DraftKings, the two bookmakers that are always listed. Recommended.
+- **Bet365** or **DraftKings** uses only that one. A few matches have only one of them.
 - **Any other site, such as Sisal or Eurobet:** open a match and type its odds under *Use odds from another site*.
 
-If the bookmaker you chose has no odds for a match, the app says so and uses the automatic ones.
+If the bookmaker you chose has no odds for a match, the app says so and uses the other.
 
-### Snai
+### Snai (optional)
 
 snai.it refuses automated visits, so its odds come from [OddsPapi](https://oddspapi.io), whose free plan allows 250 requests a month. Create a key there and save it, alone, in `data/oddspapi-key.txt`; on GitHub, add it as a repository secret named `ODDSPAPI_KEY`. Never put the key in any other file. Odds are refreshed every 4 to 12 hours, for matches in the next five days, to stay within the limit. This was written from OddsPapi's documentation and has not yet been tried with a real key.
 
-## Best picks
+## Best picks and Risky
 
-For each match the app compares 12 bets (1, X, 2, double chances, over/under, both teams to score) and shows the likeliest one, plus a bolder one. It gives the lowest odds that would make each worth taking and, when Snai's price is known, whether Snai pays that much.
+For every match in the next days the app compares every price from Bet365 and DraftKings: result, double chance, goals, both teams to score, each team's goals and, when published, bets on single players (shots, shots on target, goals, assists, fouls, saves, cards). It works out the chance of each bet, multiplies it by the price, and shows the best value first, one bet per match.
 
-On 4,248 past matches the likeliest picks were given a 76.0% chance and came in 76.2% of the time; the bolder ones 57.9% and 57.5%. Where average odds were available (689 of the likeliest picks), betting on them lost 3.1%. Keeping only picks that team statistics agree with did not do better, so statistics are shown as background.
+- **Best picks:** odds from 1.30 to 1.60.
+- **Risky:** odds from 2.00 to 3.50.
+
+Player bets are only for regular starters, using their team's last five matches. Players reported as doubtful, or not in the official line-up, are left out when the app knows about it.
+
+Tested at real opening prices on 735 matches of the five big leagues (August to December 2026):
+
+| | Came in | Return |
+|---|---|---|
+| Any match bet at 1.30-1.60 | 65% | -7% |
+| **Best-value match bet at 1.30-1.60** | 69% | -0.2% (±5) |
+| Any player bet at 1.30-1.60 | 44% | -37% |
+| Best-value player bet at 1.30-1.60 | 64% | -8% (±8) |
+| Best-value match bet at 2.00-3.50 | 39% | -5% (±9) |
+
+Player figures are from matches after 8 November, which were not used to build the player model. Above 3.50 even the best-value player bets lost about half the money, so they are left out. Team goals could not be tested at real prices; their chances were checked on 4,248 past results. Every bet shown is recorded and scored after the match, and the result appears at the bottom of the page.
+
+## Live
+
+Scores, goalscorers and red cards of today's matches, refreshed every 30 seconds from ESPN, directly in your browser. *Show percentages* adds the prediction from before kick-off.
 
 ## How it predicts
 
