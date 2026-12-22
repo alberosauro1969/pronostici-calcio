@@ -236,6 +236,9 @@ test('predictions are frozen at kick-off, scored after, and survive a restart', 
   t.record(pre('1', now + HOUR), PRED);
   const bet = (key, price, range = 'best') => ({ id: '1', date: now + HOUR, key, price, range, p: 0.7 });
   t.recordBets([bet('O2.5', 1.5), bet('GG', 1.4), bet('P:shots:2:77', 2.5, 'risky'), bet('P:goals:1:88', 3, 'risky')]);
+  t.recordSingle({ ...bet('1', 1.5), text: 'A to win', book: 'Bet365' });
+  t.recordSingle({ ...bet('P:shots:2:77', 1.4), text: 'Shooter 2+ shots', book: 'Bet365' }); // the last one before kick-off counts
+  t.recordSingle({ ...bet('2', 1.5), date: now - 1 }); // too late
   t.record(pre('1', now + HOUR), PRED); // a later update keeps them
   t.record(pre('2', now + HOUR), PRED);
   t.record(pre('3', now - HOUR), PRED); // already started
@@ -246,7 +249,8 @@ test('predictions are frozen at kick-off, scored after, and survive a restart', 
   assert.ok(t.needsReport('1') && !t.needsReport('2'));
   t.settle({ id: '1', ...end(3, 0, true) }, { teams: { 9: { apps: { 77: ['Shooter', 'F', 1, 2, 1, 0, 0, 0, 0, 0, 0] } } } });
   t.settle({ id: '2', ...end(5, 4, false) }); // decided on penalties
-  assert.deepEqual({ ...t.summary(), recent: 0 }, { n: 1, hits: 1, expected: 0.6, exact: 0, over: 1, bets: { best: { n: 2, hits: 1, expected: 1.4, profit: -0.5 }, risky: { n: 1, hits: 1, expected: 0.7, profit: 1.5 } }, recent: 0 });
+  assert.deepEqual({ ...t.summary(), recent: 0 }, { n: 1, hits: 1, expected: 0.6, exact: 0, over: 1, bets: { best: { n: 2, hits: 1, expected: 1.4, profit: -0.5 }, risky: { n: 1, hits: 1, expected: 0.7, profit: 1.5 }, single: { n: 1, hits: 1, expected: 0.7, profit: 1.4 - 1 } }, recent: 0 });
+  assert.deepEqual([t.get('1').single.text, t.get('1').single.won], ['Shooter 2+ shots', true]);
   await t.save();
   const again = new Tracker(file);
   await again.load();
@@ -457,6 +461,9 @@ test('bets take the best price, stay within the ranges and are ranked by value',
   ];
   const { bets, compared } = evaluate(offers, P_ODDS);
   assert.equal(compared, 6);
+  assert.equal(evaluate(offers, P_ODDS).single.key, bets[0].key, 'the pick of the match is its best-value bet');
+  const wide = evaluate([{ key: '1', price: 1.8, book: 'Bet365' }, { key: 'X', price: 9, book: 'Bet365' }], { ...P_ODDS, pHome: 0.55, pDraw: 0.25, pAway: 0.2 });
+  assert.deepEqual([wide.bets.length, wide.single.key], [0, '1'], 'nothing at 1.30-1.60: the nearest odds are used');
   assert.deepEqual(bets.map((b) => b.key).sort(), ['1', 'GG'], '1.80 and 9.00 are outside, and 3.40 for a near certainty is a mistake');
   const win = bets.find((b) => b.key === '1');
   assert.deepEqual([win.price, win.book, win.others, win.range], [1.52, 'DraftKings', [{ book: 'Bet365', price: 1.48 }], 'best']);
