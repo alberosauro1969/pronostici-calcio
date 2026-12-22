@@ -133,9 +133,9 @@ export function createEngine({
       const xi = teams?.[x.teamId]?.xi ?? [];
       return xi.length === 11 ? !xi.some((p) => p.name === x.name) : doubts.get(m.id)?.has(x.name);
     };
-    const { bets, compared } = evaluate(offersFor(m, books), predictionFrom(books, model, {}), { form, skip });
-    const stats = bets.length ? await statsFor(m, index) : {};
-    return { bets: bets.map((b) => describe(b, m, stats)), compared };
+    const { bets, single, compared } = evaluate(offersFor(m, books), predictionFrom(books, model, {}), { form, skip });
+    const stats = bets.length || single ? await statsFor(m, index) : {};
+    return { bets: bets.map((b) => describe(b, m, stats)), single: single && describe(single, m, stats), compared };
   }
 
   const publicMatch = (m) => ({
@@ -196,15 +196,17 @@ export function createEngine({
     const candidates = [];
     let compared = 0;
     const rows = await Promise.all(all.map(async (m) => {
-      if (m.state !== 'pre' || m.date <= Date.now()) return { ...publicMatch(m), prediction: saved(m.id) };
+      if (m.state !== 'pre' || m.date <= Date.now()) return { ...publicMatch(m), prediction: saved(m.id), single: tracker.get(m.id)?.single ?? null };
       const { books, model, prediction } = await predictMatch(m, index, snaps);
       if (prediction) tracker.record(m, prediction);
-      if (!m.off && m.date < Date.now() + 7 * DAY) {
+      let single = null;
+      if (!m.off) {
         const found = await betsFor(m, index, books, model);
-        candidates.push(...found.bets);
-        compared += found.compared;
+        single = found.single;
+        if (single) tracker.recordSingle(single);
+        if (m.date < Date.now() + 7 * DAY) { candidates.push(...found.bets); compared += found.compared; }
       }
-      return { ...publicMatch(m), prediction: slim(prediction), ...(withBooks && { books }) };
+      return { ...publicMatch(m), prediction: slim(prediction), single, ...(withBooks && { books }) };
     }));
     const picks = bestBets(candidates);
     tracker.recordBets(Object.values(picks).flatMap((x) => [...x.top, ...x.players]));

@@ -3,7 +3,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RANGES } from './picks.js';
+import { RANGES, WIDE } from './picks.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const LIB = ['choice.js', 'odds.js', 'model.js', 'data.js']; // also run in the browser
@@ -19,6 +19,8 @@ export function faults(d) {
     const p = m.prediction;
     if (!m.home?.name || !m.away?.name || !Number.isFinite(m.date)) out.push(`match ${m.id} has no teams or date`);
     if (p && !([p.pHome, p.pDraw, p.pAway].every(chance) && Math.abs(p.pHome + p.pDraw + p.pAway - 1) < 0.01)) out.push(`match ${m.id} has impossible percentages`);
+    const s = m.single;
+    if (s && !(s.price >= WIDE[0] - 0.011 && s.price <= WIDE[1] + 0.001 && chance(s.p))) out.push(`the pick of match ${m.id} has impossible odds`);
   }
   for (const [name, [low, high]] of Object.entries(RANGES)) {
     for (const x of [...d.picks[name].top, ...d.picks[name].players]) {

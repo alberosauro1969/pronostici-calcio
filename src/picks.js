@@ -9,6 +9,7 @@ import { scoreMatrix } from './model.js';
 import { RHO } from './odds.js';
 
 export const RANGES = { best: [1.3, 1.6], risky: [2, 3.5] };
+export const WIDE = [1.2, 2]; // for a match's own pick, when nothing is on offer at 1.30-1.60
 const TOO_GOOD = 0.2; // a price this far above its worth is nearly always out of date or misread
 const SKIP = /^[HA]U0\.5$/; // "team does not score": on 4,248 matches its chance was overestimated
 
@@ -112,16 +113,18 @@ function bestPrices(offers) {
 }
 
 /**
- * All bets of one match within the two price ranges, with their chance and value.
+ * All bets of one match within the two price ranges, with their chance and value, and `single`: the match's own pick.
  * offers: [{ key, price, book }]; form: Map of player id -> playerForm; skip(form) leaves out players who may not play.
  */
 export function evaluate(offers, prediction, { form = new Map(), skip = () => false } = {}) {
-  if (prediction?.source !== 'odds' || prediction.xgHome === undefined) return { bets: [], compared: 0 };
+  if (prediction?.source !== 'odds' || prediction.xgHome === undefined) return { bets: [], single: null, compared: 0 };
   const chance = chances(prediction);
   const bets = [];
+  const spare = [];
   for (const o of bestPrices(offers)) {
     const range = Object.keys(RANGES).find((r) => o.price >= RANGES[r][0] && o.price <= RANGES[r][1]);
-    if (!range || SKIP.test(o.key)) continue;
+    const near = !range && o.price >= WIDE[0] && o.price <= WIDE[1] && !o.key.startsWith('P:');
+    if (!(range || near) || SKIP.test(o.key)) continue;
     let p;
     let who = null;
     if (o.key.startsWith('P:')) {
@@ -131,9 +134,10 @@ export function evaluate(offers, prediction, { form = new Map(), skip = () => fa
       p = playerChance(stat, +k, o.price, who);
     } else p = chance(o.key);
     const value = p * o.price - 1;
-    if (value < TOO_GOOD) bets.push({ ...o, p, value, range, form: who });
+    if (value < TOO_GOOD) (range ? bets : spare).push({ ...o, p, value, range, form: who });
   }
-  return { bets: bets.sort((a, b) => b.value - a.value), compared: offers.length };
+  for (const list of [bets, spare]) list.sort((a, b) => b.value - a.value);
+  return { bets, single: bets.find((b) => b.range === 'best') ?? spare[0] ?? null, compared: offers.length };
 }
 
 const n1 = (x) => x.toFixed(1);

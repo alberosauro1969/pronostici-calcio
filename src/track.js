@@ -31,12 +31,12 @@ export class Tracker {
   record(match, prediction, now = Date.now()) {
     if (match.state !== 'pre' || match.off || now >= match.date) return; // never after kick-off
     const p = [prediction.pHome, prediction.pDraw, prediction.pAway];
-    const bets = this.#items[match.id]?.bets;
+    const { bets, single } = this.#items[match.id] ?? {};
     this.#items[match.id] = {
       date: match.date, slug: match.slug, home: match.home.name, away: match.away.name,
       p: p.map((x) => +x.toFixed(4)), over25: +prediction.over25.toFixed(4), btts: +prediction.btts.toFixed(4),
       score: prediction.score, source: prediction.source, at: now,
-      ...(bets && { bets }),
+      ...(bets && { bets }), ...(single && { single }),
     };
     this.#dirty = true;
   }
@@ -51,7 +51,15 @@ export class Tracker {
     }
   }
 
-  needsReport(id) { return Object.keys(this.#items[id]?.bets ?? {}).some((k) => k.startsWith('P:')); }
+  /** The one bet chosen for a match, kept to be shown with its outcome after kick-off. */
+  recordSingle(b, now = Date.now()) {
+    const x = this.#items[b.id];
+    if (!x || now >= b.date) return;
+    x.single = { key: b.key, text: b.text, price: b.price, book: b.book, p: +b.p.toFixed(4) };
+    this.#dirty = true;
+  }
+
+  needsReport(id) { const x = this.#items[id]; return [...Object.keys(x?.bets ?? {}), x?.single?.key ?? ''].some((k) => k.startsWith('P:')); }
 
   settle(match, report = null) {
     const x = this.#items[match.id];
@@ -59,6 +67,7 @@ export class Tracker {
     if (match.fullTime && match.home.score !== null && match.away.score !== null) {
       x.result = [match.home.score, match.away.score];
       for (const [key, b] of Object.entries(x.bets ?? {})) b.won = betWon(key, ...x.result, report); // null: stake returned
+      if (x.single) x.single.won = betWon(x.single.key, ...x.result, report);
     } else x.result = 'void'; // extra time, penalties or abandoned: no comparable 90-minute score
     this.#dirty = true;
   }
@@ -81,7 +90,7 @@ export class Tracker {
       if ((x.over25 >= 0.5) === (h + a > 2)) over++;
     }
     const bets = {};
-    for (const b of done.flatMap((x) => Object.values(x.bets ?? {}))) {
+    for (const b of done.flatMap((x) => [...Object.values(x.bets ?? {}), ...(x.single ? [{ ...x.single, range: 'single' }] : [])])) {
       if (b.won === null || b.won === undefined) continue;
       const t = (bets[b.range] ??= { n: 0, hits: 0, expected: 0, profit: 0 });
       t.n++;
