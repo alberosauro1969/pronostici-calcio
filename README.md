@@ -10,7 +10,7 @@ It needs [Node.js](https://nodejs.org) 22 or newer, and nothing else.
 
 ## What you get
 
-Matches for the next two weeks (for European cups on a break, the next round) in Serie A, Serie B, Coppa Italia, Supercoppa, Champions League, Europa League, Conference League, Premier League, Championship, FA Cup, League Cup, La Liga, Copa del Rey, Bundesliga, DFB-Pokal, Ligue 1, Coupe de France, Eredivisie and Primeira Liga.
+Matches for the next two weeks (during a long break of the European cups, the Bundesliga or the Coppa Italia, their next round) in Serie A, Serie B, Coppa Italia, Supercoppa, Champions League, Europa League, Conference League, Premier League, FA Cup, League Cup, La Liga, Copa del Rey, Bundesliga, DFB-Pokal, Ligue 1, Coupe de France and Eredivisie.
 
 Open a match to see:
 
