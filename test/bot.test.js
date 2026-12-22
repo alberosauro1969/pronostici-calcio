@@ -295,14 +295,14 @@ const espnEvent = (id, date, home, away, { state = 'pre', name = 'STATUS_SCHEDUL
 const INTER = ['110', 'Internazionale'];
 const LECCE = ['113', 'Lecce'];
 
-async function app({ events, down = [], summary = null, cup = [] } = {}) {
+async function app({ events, down = [], summary = null, cup = [], boards = {} } = {}) {
   const at = Date.now();
   const list = events ?? [espnEvent('1', at + 30 * HOUR, INTER, LECCE), espnEvent('2', at + 50 * HOUR, LECCE, INTER, { odds: [] }), espnEvent('3', at + 60 * HOUR, INTER, ['999', 'Unknown FC'], { odds: null })];
   const get = async (url) => {
     if (down.some((d) => url.includes(d))) throw new Error('source down');
     if (url.includes('ita.1/scoreboard')) return { events: list };
     if (url.includes('uefa.champions/scoreboard')) return { events: cup };
-    if (url.includes('/scoreboard')) return { events: [] };
+    if (url.includes('/scoreboard')) return { events: Object.entries(boards).find(([slug]) => url.includes(`/${slug}/`))?.[1] ?? [] };
     if (url.includes('ita.1/teams')) return { sports: [{ leagues: [{ teams: [INTER, LECCE].map(([id, displayName]) => ({ team: { id, displayName } })) }] }] };
     if (url.includes('/summary')) return summary;
     if (url.includes('/standings')) return { children: [{ standings: { entries: [{ team: { id: '110' }, stats: [{ name: 'rank', value: 1 }] }] } }] };
@@ -550,10 +550,12 @@ test('reads Snai odds with few requests and never repeats a failed one', async (
   assert.equal(calls.length, 6, 'without a key nothing is asked');
 });
 
-test('a European cup on a break shows its next round', async () => {
+test('a competition on a break shows its next round, and hidden ones are never listed', async () => {
   const now = Date.now();
-  const { engine } = await app({ cup: [20, 21, 28].map((d, i) => espnEvent(String(50 + i), now + d * DAY, INTER, LECCE, { odds: [] })) });
+  const { engine } = await app({ cup: [20, 21, 28].map((d, i) => espnEvent(String(50 + i), now + d * DAY, INTER, LECCE, { odds: [] })),
+    boards: Object.fromEntries([['ger.1', 60, 17], ['ita.coppa_italia', 61, 21], ['eng.1', 62, 17], ['eng.2', 63, 2], ['por.1', 64, 2]].map(([slug, id, d]) => [slug, [espnEvent(String(id), now + d * DAY, INTER, LECCE, { odds: [] })]])) });
   const { matches } = await engine.list();
+  assert.deepEqual(matches.map((m) => m.id).filter((id) => +id >= 60), ['60', '61']);
   assert.deepEqual(matches.filter((m) => m.slug === 'uefa.champions').map((m) => m.id), ['50', '51']);
 });
 
