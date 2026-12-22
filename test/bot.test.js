@@ -9,10 +9,10 @@ import { pathToFileURL } from 'node:url';
 import { absences, restDays, returnDate, seasonStats, squadOf } from '../src/analysis.js';
 import { parseCsv, parseDate, seasonStart, toFixtures, toMatches } from '../src/data.js';
 import { createEngine } from '../src/engine.js';
-import { createEspn, parseBooks, parseEvent, parseOdds, parseReport } from '../src/espn.js';
+import { createEspn, parseBooks, parseEvent, parseOdds, parseProps, parseReport } from '../src/espn.js';
 import { Cache } from '../src/http.js';
 import { fit, predict } from '../src/model.js';
-import { bestPicks, describe, pickWon, picksFor } from '../src/picks.js';
+import { betWon, bestBets, describe, evaluate, playerForm } from '../src/picks.js';
 import { createSnai } from '../src/snai.js';
 import { createNews, parseRss, rankNews, selectNews, topics } from '../src/news.js';
 import { fromProbabilities, implied, movement, pickScore, predictFromOdds, toDecimal } from '../src/odds.js';
@@ -233,16 +233,20 @@ test('predictions are frozen at kick-off, scored after, and survive a restart', 
   const t = new Tracker(file);
   await t.load();
   const now = Date.now();
-  t.record(pre('1', now + HOUR), PRED, { key: 'O2.5', p: 0.75 });
+  t.record(pre('1', now + HOUR), PRED);
+  const bet = (key, price, range = 'best') => ({ id: '1', date: now + HOUR, key, price, range, p: 0.7 });
+  t.recordBets([bet('O2.5', 1.5), bet('GG', 1.4), bet('P:shots:2:77', 2.5, 'risky'), bet('P:goals:1:88', 3, 'risky')]);
+  t.record(pre('1', now + HOUR), PRED); // a later update keeps them
   t.record(pre('2', now + HOUR), PRED);
   t.record(pre('3', now - HOUR), PRED); // already started
   t.record(pre('1', now + HOUR, { state: 'in' }), { ...PRED, pHome: 0.99 });
   assert.equal(t.get('3'), null);
   assert.equal(t.get('1').p[0], 0.6);
   const end = (h, a, fullTime) => ({ state: 'post', fullTime, home: { score: h }, away: { score: a } });
-  t.settle({ id: '1', ...end(2, 1, true) });
+  assert.ok(t.needsReport('1') && !t.needsReport('2'));
+  t.settle({ id: '1', ...end(3, 0, true) }, { teams: { 9: { apps: { 77: ['Shooter', 'F', 1, 2, 1, 0, 0, 0, 0, 0, 0] } } } });
   t.settle({ id: '2', ...end(5, 4, false) }); // decided on penalties
-  assert.deepEqual({ ...t.summary(), recent: 0 }, { n: 1, hits: 1, expected: 0.6, exact: 1, over: 1, picks: { n: 1, hits: 1, expected: 0.75 }, recent: 0 });
+  assert.deepEqual({ ...t.summary(), recent: 0 }, { n: 1, hits: 1, expected: 0.6, exact: 0, over: 1, bets: { best: { n: 2, hits: 1, expected: 1.4, profit: -0.5 }, risky: { n: 1, hits: 1, expected: 0.7, profit: 1.5 } }, recent: 0 });
   await t.save();
   const again = new Tracker(file);
   await again.load();
@@ -339,9 +343,9 @@ test('keeps working when any single source is down', async () => {
 
 test('choosing a bookmaker and typing odds both change the prediction', async () => {
   const { engine } = await app();
-  await engine.setBookmaker('Bwin');
+  await engine.setBookmaker('Bet365');
   let d = await engine.detail('ita.1', '1');
-  assert.deepEqual([d.prediction.label, d.prediction.missing], ['DraftKings', 'Bwin'], 'says when the chosen one has no odds');
+  assert.deepEqual([d.prediction.label, d.prediction.missing], ['DraftKings', 'Bet365'], 'says when the chosen one has no odds');
   await assert.rejects(engine.setBookmaker('Nope'), /Unknown bookmaker/);
   const before = d.prediction.pHome;
   await engine.setManual('1', { name: 'Snai', home: '1,20', draw: '6,5', away: '13' });
@@ -420,9 +424,9 @@ test('the website is complete, and choices work in the browser without a server'
     assert.ok(inList > before + 0.1);
     close(inList, inDetail, 1e-9);
     await api('/api/manual', { id: '1', odds: null });
-    await api('/api/bookmaker', { name: 'Bwin' });
+    await api('/api/bookmaker', { name: 'Bet365' });
     const d = await api('/api/match/ita.1/1');
-    assert.deepEqual([d.prediction.label, d.prediction.missing], ['DraftKings', 'Bwin']);
+    assert.deepEqual([d.prediction.label, d.prediction.missing], ['DraftKings', 'Bet365']);
     assert.equal((await api('/api/matches')).matches[1].prediction.source, 'model');
     await assert.rejects(api('/api/manual', { id: '1', odds: { home: 'x' } }), /Home win/);
     await assert.rejects(api('/api/match/ita.1/9'), /not available/);
@@ -431,19 +435,57 @@ test('the website is complete, and choices work in the browser without a server'
   }
 });
 
-test('picks are the likeliest bets worth having, with the odds they need', () => {
-  const p = { ...predictFromOdds([{ home: 1.5, draw: 4.4, away: 7 }], { line: 2.5, over: 1.8, under: 2 }), source: 'odds', label: 'Bet365' };
-  const { safe, bold } = picksFor(p);
-  assert.ok(safe.p >= 0.6 && safe.p <= 0.8 && bold.p >= 0.5 && bold.p <= 0.62 && safe.key !== bold.key);
-  assert.equal(picksFor({ ...p, source: 'model' }), null);
-  const m = pre('9', Date.now() + HOUR);
-  const d = describe({ key: '1', p: 0.64 }, m, p, { snai: { prices: { 1: 1.6 }, at: 1 } });
-  assert.equal(d.text, 'A to win');
-  assert.equal(d.minOdds, 1.57);
-  close(d.snai.value, 0.024, 1e-9);
-  assert.equal(describe({ key: '1', p: 0.64 }, m, { ...p, label: 'Snai' }, { snai: { prices: { 1: 1.6 } } }).snai, null);
-  assert.deepEqual(['1', 'X2', 'O1.5', 'U2.5', 'GG', 'NG'].map((k) => pickWon(k, 1, 1)), [false, true, true, true, true, false]);
-  assert.equal(bestPicks([{ safe: d, bold: null }]).safe.length, 1);
+const P_ODDS = { ...predictFromOdds([{ home: 1.5, draw: 4.4, away: 7 }], { line: 2.5, over: 1.8, under: 2 }), source: 'odds', label: 'Bet365' };
+
+test('bets take the best price, stay within the ranges and are ranked by value', () => {
+  const offers = [
+    { key: '1', price: 1.48, book: 'Bet365' }, { key: '1', price: 1.52, book: 'DraftKings' }, { key: 'O2.5', price: 1.8, book: 'Bet365' },
+    { key: 'GG', price: 2, book: 'DraftKings' }, { key: 'NG', price: 9, book: 'DraftKings' }, { key: 'HO0.5', price: 3.4, book: 'DraftKings' },
+  ];
+  const { bets, compared } = evaluate(offers, P_ODDS);
+  assert.equal(compared, 6);
+  assert.deepEqual(bets.map((b) => b.key).sort(), ['1', 'GG'], '1.80 and 9.00 are outside, and 3.40 for a near certainty is a mistake');
+  const win = bets.find((b) => b.key === '1');
+  assert.deepEqual([win.price, win.book, win.others, win.range], [1.52, 'DraftKings', [{ book: 'Bet365', price: 1.48 }], 'best']);
+  close(win.p, P_ODDS.pHome, 1e-9);
+  close(win.value, P_ODDS.pHome * 1.52 - 1, 1e-9);
+  assert.deepEqual(evaluate(offers, { ...P_ODDS, source: 'model' }).bets, []);
+  const d = describe(win, pre('9', Date.now() + HOUR));
+  assert.deepEqual([d.text, d.kind, d.price], ['A to win', 'match', 1.52]);
+  const all = [d, { ...d, key: 'GG', value: d.value - 0.1 }, { ...d, id: '10', value: 0.1 }, { ...d, id: '11', date: Date.now() - 1 }];
+  assert.deepEqual(bestBets(all).best.top.map((b) => b.id), ['10', '9'], 'one per match, best first, nothing already started');
+  assert.deepEqual(['1', 'X2', 'O1.5', 'U2.5', 'GG', 'NG', 'HO1.5', 'AU1.5'].map((k) => betWon(k, 1, 1)), [false, true, true, true, true, false, false, true]);
+});
+
+test('player bets need a regular starter who is expected to play', () => {
+  const rep = (shots, started = 1) => ({ teams: { 9: { apps: { 7: ['Star Man', 'F', started, shots, 1, 0, 0, 0, 0, 0, 0], 8: ['Sub Man', 'M', 0, 3, 1, 0, 0, 0, 0, 0, 0] } } } });
+  const form = playerForm([rep(3), rep(4), rep(2), rep(0)], '9');
+  const offers = [{ key: 'P:shots:2:7', price: 1.45, book: 'DraftKings' }, { key: 'P:shots:2:8', price: 1.45, book: 'DraftKings' }, { key: 'P:shots:2:99', price: 1.45, book: 'DraftKings' }];
+  const { bets } = evaluate(offers, P_ODDS, { form });
+  assert.deepEqual(bets.map((b) => b.key), ['P:shots:2:7']);
+  assert.ok(bets[0].p > 0.4 && bets[0].p < 0.75);
+  const quiet = evaluate(offers, P_ODDS, { form: playerForm([rep(0), rep(0), rep(1), rep(0)], '9') }).bets[0];
+  assert.ok(quiet.p < bets[0].p, 'recent form counts');
+  const d = describe(bets[0], pre('9', Date.now() + HOUR));
+  assert.deepEqual([d.text, d.kind, d.background[0]], ['Star Man 2+ shots', 'player', 'Did this in 3 of the last 4 matches played']);
+  assert.deepEqual(evaluate(offers, P_ODDS, { form, skip: (x) => x.name === 'Star Man' }).bets, []);
+  assert.equal(betWon('P:shots:2:7', 0, 0, rep(2)), true);
+  assert.equal(betWon('P:shots:2:55', 0, 0, rep(2)), null, 'did not play');
+});
+
+test('reads the extra bets of both bookmakers', () => {
+  const ref = (kind, id) => ({ $ref: `http://x/${kind}/${id}?lang=en` });
+  const item = (name, price, { target, team, athlete } = {}) => ({ type: { name }, current: { over: { decimal: price }, ...(target !== undefined && { target: { value: target } }) }, ...(team && { team: ref('teams', team) }), ...(athlete && { athlete: ref('athletes', athlete) }) });
+  assert.deepEqual(parseProps([
+    item('Double Chance', 1.2, { team: 1 }), item('Double Chance', 1.8, { team: 2 }), item('Double Chance', 1.3),
+    item('Both Teams To Score', 1.6), item('Both Teams To Score', 2.2),
+    item('Team Total Goals', 1.7, { team: 2, target: 1.5 }), item('Team Total Goals', 2.1, { team: 2, target: 1.5 }),
+    item('Shots Milestones', 1.4, { target: 2, athlete: 77 }), item('Anytime Goalscorer', 3, { athlete: 77 }), item('Correct Score', 8), item('Double Chance', null),
+  ], '1', '2').map((o) => `${o.key} ${o.price}`), ['1X 1.2', 'X2 1.8', '12 1.3', 'GG 1.6', 'NG 2.2', 'AO1.5 1.7', 'AU1.5 2.1', 'P:shots:2:77 1.4', 'P:goals:1:77 3']);
+  const v = (value) => ({ value });
+  const [b] = parseBooks([{ provider: { name: 'Bet 365' }, homeTeamOdds: { odds: v(1.9) }, drawOdds: v(3.5), awayTeamOdds: { odds: v(4) },
+    bettingOdds: { teamOdds: { preMatchDoubleChanceHomeOrDraw: v('1/4'), preMatchOverUnderHandicap: v('2.5'), preMatchGoalLineOver: v('4/5') }, playerOdds: { preMatchAnyTimeGoalScorer: [{ player: 'Star Man', value: '6/4' }] } } }]);
+  assert.deepEqual([b.bets, b.scorers], [[{ key: '1X', price: 1.25 }, { key: 'O2.5', price: 1.8 }], [{ player: 'Star Man', price: 2.5 }]]);
 });
 
 test('reads Snai odds with few requests and never repeats a failed one', async () => {
