@@ -181,3 +181,4 @@ td:not(:first-child) { white-space: nowrap; }
   .versus img { width: 48px; height: 48px; }
   .versus .name { font-size: 16px; }
 }
+.betday { margin: 0 0 10px; font-size: 1rem; color: var(--accent); }

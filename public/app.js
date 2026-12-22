@@ -80,9 +80,7 @@ function priceNote(x) {
   return ['low', `Pays less than its worth (${dec(x.fair, 2)})`];
 }
 
-function pickCard(x) {
-  const m = data.matches.find((y) => y.id === x.id);
-  if (!m || m.state !== 'pre' || m.date <= Date.now()) return null;
+function pickCard({ x, m }) {
   const [tone, note] = priceNote(x);
   return el('button', { class: 'pickcard', type: 'button', onclick: () => open(x.slug, x.id) },
     el('div', { class: 'top' }, el('span', {}, `${m.competition} · ${new Date(m.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${time(m)}`)),
@@ -94,13 +92,24 @@ function pickCard(x) {
     x.background.length > 0 && el('ul', { class: 'plain small muted' }, x.background.map((s) => el('li', {}, s))));
 }
 
+/** The bets still open, by kick-off time, under a heading for each day. */
+function betDays(list) {
+  const rows = list.map((x) => ({ x, m: data.matches.find((y) => y.id === x.id) }))
+    .filter(({ m }) => m && m.state === 'pre' && m.date > Date.now())
+    .sort((a, b) => a.m.date - b.m.date || b.x.value - a.x.value);
+  return [...new Set(rows.map(({ m }) => dayKey(m.date)))].map((day) => {
+    const group = rows.filter(({ m }) => dayKey(m.date) === day);
+    return el('section', {}, el('h3', { class: 'betday' }, dayName(group[0].m.date)), el('div', { class: 'cards' }, group.map(pickCard)));
+  });
+}
+
 const PAGES = {
   picks: {
-    range: 'best', title: 'Best picks', text: 'Odds between 1.30 and 1.60. The best-value bet of each match, best first.', players: 'Player bets, 1.30 to 1.60',
+    range: 'best', title: 'Best picks', text: 'Odds between 1.30 and 1.60. The bets with the best value, one per match, by date and time.', players: 'Player bets, 1.30 to 1.60',
     test: 'In a test on 735 past matches these match bets came in 69% of the time and roughly broke even. Player bets came in 64% of the time and lost about 8%.',
   },
   risky: {
-    range: 'risky', title: 'Risky bets', text: 'Odds between 2.00 and 3.50. Expect most of these to lose.', players: 'Risky player bets',
+    range: 'risky', title: 'Risky bets', text: 'Odds between 2.00 and 3.50. Expect most of these to lose. By date and time.', players: 'Risky player bets',
     test: 'In a test on 735 past matches about four in ten of these came in, and they lost about 5% overall. Above 3.50 the losses were much bigger, so those are left out.',
   },
 };
@@ -108,7 +117,7 @@ const PAGES = {
 function betsView(name) {
   const page = PAGES[name];
   const { top = [], players = [] } = data.picks?.[page.range] ?? {};
-  const cards = (list, none) => { const c = list.map(pickCard).filter(Boolean); return c.length ? el('div', { class: 'cards' }, c) : el('p', { class: 'muted' }, none); };
+  const cards = (list, none) => { const days = betDays(list); return days.length ? days : el('p', { class: 'muted' }, none); };
   const r = data.accuracy.bets?.[page.range];
   return el('div', { class: 'inner page' },
     el('div', {}, el('h2', { class: 'title' }, page.title), el('p', { class: 'muted' }, page.text, data.picks?.compared ? ` ${data.picks.compared.toLocaleString('en-GB')} prices from Bet365 and DraftKings compared.` : '')),
