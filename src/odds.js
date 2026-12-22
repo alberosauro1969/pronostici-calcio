@@ -5,7 +5,7 @@ import { scoreMatrix, summarise } from './model.js';
 // Odds slightly understate favourites. Raising probabilities to this power corrects it;
 // chosen on 2023/24 and 2024/25, and it also helped on later, unseen matches.
 export const SHARPEN = 1.1;
-const RHO = -0.05;
+export const RHO = -0.05;
 
 /** American odds ("+165", -240, "EVEN") -> decimal odds, or null. */
 export function toDecimal(v) {

@@ -11,7 +11,7 @@ const FILES = {
 };
 const HEADERS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://a.espncdn.com data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://site.api.espn.com; img-src 'self' https://a.espncdn.com data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
 };
 
 async function readBody(req) {

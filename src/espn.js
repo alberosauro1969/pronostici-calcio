@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Cache, getJson } from './http.js';
 import { toDecimal } from './odds.js';
+import { PLAYER_STATS } from './picks.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const MIN = 60_000;
@@ -89,6 +90,9 @@ const STATS = {
   foulsCommitted: 'fouls', yellowCards: 'yellow', passPct: 'passAccuracy',
 };
 
+// What each player did, in the order of PLAYER_STATS.
+const PLAYED = { shots: ['totalShots'], onTarget: ['shotsOnTarget'], goals: ['totalGoals'], assists: ['goalAssists'], fouls: ['foulsCommitted'], fouled: ['foulsSuffered'], saves: ['saves'], cards: ['yellowCards', 'redCards'] };
+
 /** Keeps only what we use from a very large match report. */
 export function parseReport(s) {
   const c = s?.header?.competitions?.[0];
@@ -102,7 +106,10 @@ export function parseReport(s) {
     const box = s.boxscore?.teams?.find((t) => String(t.team?.id) === id)?.statistics ?? [];
     const stats = {};
     for (const b of box) if (STATS[b.name]) stats[STATS[b.name]] = num(b.displayValue);
+    const stat = (p, names) => names.reduce((s, n) => s + (p.stats?.find((v) => v.name === n)?.value ?? 0), 0);
     teams[id] = {
+      apps: Object.fromEntries(players.filter((p) => p.starter || p.subbedIn === true || p.subbedIn?.didSub)
+        .map((p) => [String(p.athlete.id), [p.athlete.displayName, p.position?.abbreviation ?? '', p.starter ? 1 : 0, ...PLAYER_STATS.map((k) => stat(p, PLAYED[k]))]])),
       name: x.team?.displayName ?? '', side: x.homeAway, score: num(x.score), formation: roster?.formation ?? null,
       xi: players.filter((p) => p.starter).map(player),
       bench: players.filter((p) => !p.starter).map(player),
@@ -145,6 +152,51 @@ export function parsePreview(s) {
   return { recent, h2h, books: parseBooks(s?.odds) };
 }
 
+const fraction = (v) => { const [a, b] = String(v ?? '').split('/').map(Number); return a > 0 && b > 0 ? 1 + a / b : null; };
+
+/** Bet365 also lists double chance, the goal line and goalscorers, as fractions like "4/6". */
+function extraPrices(b) {
+  if (!b) return {};
+  const t = (k) => b.teamOdds?.[k]?.value;
+  const line = num(t('preMatchOverUnderHandicap'));
+  const bets = [['1X', 'preMatchDoubleChanceHomeOrDraw'], ['X2', 'preMatchDoubleChanceDrawOrAway'], ['12', 'preMatchDoubleChanceHomeOrAway'],
+    ...(line % 1 === 0.5 ? [[`O${line}`, 'preMatchGoalLineOver'], [`U${line}`, 'preMatchGoalLineUnder']] : [])]
+    .flatMap(([key, k]) => { const price = fraction(t(k)); return price ? [{ key, price }] : []; });
+  const scorers = (b.playerOdds?.preMatchAnyTimeGoalScorer ?? []).flatMap((x) => { const price = fraction(x.value); return price && x.player ? [{ player: x.player, price }] : []; });
+  return { bets, scorers };
+}
+
+const PLAYER_TYPES = {
+  'Shots Milestones': 'shots', 'Shots on Target Milestones': 'onTarget', 'Anytime Goalscorer': 'goals', 'Assists Milestones': 'assists',
+  'Fouls Committed Milestones': 'fouls', 'Fouls Milestones': 'fouled', 'Goalkeeper Saves Milestones': 'saves', 'To Receive a Card': 'cards',
+};
+
+/** DraftKings' extra bets on a match, as [{ key, price }] with the keys used in picks.js. */
+export function parseProps(items, homeId, awayId) {
+  const ref = (r) => /\/(\d+)(?:\?|$)/.exec(r?.$ref ?? '')?.[1] ?? null;
+  const out = [];
+  const seen = new Set();
+  for (const i of items ?? []) {
+    const type = i.type?.name;
+    const price = num(i.current?.over?.decimal ?? i.current?.over?.value);
+    const line = num(i.current?.target?.value);
+    const team = ref(i.team);
+    if (!(price > 1)) continue;
+    // Two-way bets carry no label: the feed lists "yes" or "over" first, then the opposite.
+    const id = `${type}|${team}|${line}`;
+    const second = seen.has(id);
+    seen.add(id);
+    const side = team === homeId ? 'H' : team === awayId ? 'A' : null;
+    if (PLAYER_TYPES[type]) {
+      const player = ref(i.athlete);
+      if (player) out.push({ key: `P:${PLAYER_TYPES[type]}:${line ?? 1}:${player}`, price });
+    } else if (type === 'Double Chance') { if (side || !team) out.push({ key: side === 'H' ? '1X' : side === 'A' ? 'X2' : '12', price }); }
+    else if (type === 'Both Teams To Score') out.push({ key: second ? 'NG' : 'GG', price });
+    else if (type === 'Team Total Goals' && side && line % 1 === 0.5) out.push({ key: `${side}${second ? 'U' : 'O'}${line}`, price });
+  }
+  return out;
+}
+
 /** Every bookmaker listed for a match. Some give American odds, others decimal. */
 export function parseBooks(list) {
   const out = [];
@@ -154,7 +206,7 @@ export function parseBooks(list) {
     const parsed = parseOdds([o]);
     const dec = { home: num(o.homeTeamOdds?.odds?.value), draw: num(o.drawOdds?.value), away: num(o.awayTeamOdds?.odds?.value) };
     const odds = parsed?.now ?? (dec.home > 1 && dec.draw > 1 && dec.away > 1 ? dec : null);
-    if (odds && !out.some((b) => b.name === name)) out.push({ name, odds, total: parsed?.total ?? null });
+    if (odds && !out.some((b) => b.name === name)) out.push({ name, odds, total: parsed?.total ?? null, ...extraPrices(o.bettingOdds) });
   }
   return out;
 }
@@ -209,13 +261,27 @@ export function createEspn({ dataDir, get = getJson }) {
         return { ...parsePreview(s), report: parseReport(s) };
       }),
 
+    /** DraftKings' other bets, including those on single players. A large download, so only for matches close by. */
+    props: (m) =>
+      cache.get(`props:${m.id}`, m.date - Date.now() < 3 * 60 * MIN ? 25 * MIN : 120 * MIN, async () => {
+        const url = `https://sports.core.api.espn.com/v2/sports/soccer/leagues/${m.slug}/events/${m.id}/competitions/${m.id}/odds/100/propBets?limit=1000&page=`;
+        const first = await get(`${url}1`);
+        const items = first?.items ?? [];
+        for (let page = 2; page <= Math.min(first?.pageCount ?? 1, 3); page++) items.push(...((await get(`${url}${page}`))?.items ?? []));
+        return parseProps(items, m.home.id, m.away.id);
+      }),
+
     /** A finished match. These never change, so they are kept on disk. */
     report: (id) =>
       cache.get(`report:${id}`, 24 * 60 * MIN, async () => {
         if (!/^\d+$/.test(id)) return null;
         const file = join(reportDir, `${id}.json`);
-        try { return JSON.parse(await readFile(file, 'utf8')); } catch { /* not saved yet */ }
-        const r = parseReport(await get(`${SITE}/all/summary?event=${id}`));
+        let old = null;
+        try { old = JSON.parse(await readFile(file, 'utf8')); } catch { /* not saved yet */ }
+        // Reports saved by older versions have no player figures: fetch those once more.
+        if (old && Object.values(old.teams).every((t) => t.apps)) return old;
+        let r;
+        try { r = parseReport(await get(`${SITE}/all/summary?event=${id}`)); } catch (e) { if (old) return old; throw e; }
         if (r?.done && Date.now() - r.date > 6 * 60 * MIN) {
           try { await mkdir(reportDir, { recursive: true }); await writeFile(file, JSON.stringify(r)); } catch { /* only a cache */ }
         }

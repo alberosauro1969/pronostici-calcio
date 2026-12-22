@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const LIB = ['choice.js', 'odds.js', 'model.js', 'data.js']; // also run in the browser
-const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' https://a.espncdn.com data:; base-uri 'none'; form-action 'none'";
+const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://site.api.espn.com; img-src 'self' https://a.espncdn.com data:; base-uri 'none'; form-action 'none'";
 
 export async function buildSite(engine, out, { log = console.log } = {}) {
   await engine.start();

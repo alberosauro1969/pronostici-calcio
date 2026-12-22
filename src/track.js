@@ -2,7 +2,7 @@
 
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { pickWon } from './picks.js';
+import { betWon } from './picks.js';
 
 const KEEP = 400 * 86_400_000;
 
@@ -28,23 +28,38 @@ export class Tracker {
 
   get(id) { return this.#items[id] ?? null; }
 
-  record(match, prediction, pick = null, now = Date.now()) {
+  record(match, prediction, now = Date.now()) {
     if (match.state !== 'pre' || match.off || now >= match.date) return; // never after kick-off
     const p = [prediction.pHome, prediction.pDraw, prediction.pAway];
+    const bets = this.#items[match.id]?.bets;
     this.#items[match.id] = {
       date: match.date, slug: match.slug, home: match.home.name, away: match.away.name,
       p: p.map((x) => +x.toFixed(4)), over25: +prediction.over25.toFixed(4), btts: +prediction.btts.toFixed(4),
       score: prediction.score, source: prediction.source, at: now,
-      ...(pick && { pick: { key: pick.key, p: +pick.p.toFixed(4) } }),
+      ...(bets && { bets }),
     };
     this.#dirty = true;
   }
 
-  settle(match) {
+  /** Remembers the bets shown on the page, at the last price before kick-off. */
+  recordBets(list, now = Date.now()) {
+    for (const b of list) {
+      const x = this.#items[b.id];
+      if (!x || now >= b.date) continue;
+      (x.bets ??= {})[b.key] = { range: b.range, price: b.price, p: +b.p.toFixed(4) };
+      this.#dirty = true;
+    }
+  }
+
+  needsReport(id) { return Object.keys(this.#items[id]?.bets ?? {}).some((k) => k.startsWith('P:')); }
+
+  settle(match, report = null) {
     const x = this.#items[match.id];
     if (!x || x.result || match.state !== 'post') return;
-    if (match.fullTime && match.home.score !== null && match.away.score !== null) x.result = [match.home.score, match.away.score];
-    else x.result = 'void'; // extra time, penalties or abandoned: no comparable 90-minute score
+    if (match.fullTime && match.home.score !== null && match.away.score !== null) {
+      x.result = [match.home.score, match.away.score];
+      for (const [key, b] of Object.entries(x.bets ?? {})) b.won = betWon(key, ...x.result, report); // null: stake returned
+    } else x.result = 'void'; // extra time, penalties or abandoned: no comparable 90-minute score
     this.#dirty = true;
   }
 
@@ -65,13 +80,17 @@ export class Tracker {
       if (x.score === `${h}-${a}`) exact++;
       if ((x.over25 >= 0.5) === (h + a > 2)) over++;
     }
-    const picked = done.filter((x) => x.pick);
-    const picks = {
-      n: picked.length, hits: picked.filter((x) => pickWon(x.pick.key, ...x.result)).length,
-      expected: picked.reduce((s, x) => s + x.pick.p, 0),
-    };
+    const bets = {};
+    for (const b of done.flatMap((x) => Object.values(x.bets ?? {}))) {
+      if (b.won === null || b.won === undefined) continue;
+      const t = (bets[b.range] ??= { n: 0, hits: 0, expected: 0, profit: 0 });
+      t.n++;
+      if (b.won) t.hits++;
+      t.expected += b.p;
+      t.profit += b.won ? b.price - 1 : -1;
+    }
     const recent = done.sort((a, b) => b.date - a.date).slice(0, 12);
-    return { n: done.length, hits, expected, exact, over, picks, recent };
+    return { n: done.length, hits, expected, exact, over, bets, recent };
   }
 
   save() {

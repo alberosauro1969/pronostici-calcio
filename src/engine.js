@@ -2,12 +2,12 @@
 
 import { join } from 'node:path';
 import { absences, reasons, recentStats, restDays, seasonStats, squadOf, topScorers } from './analysis.js';
-import { LEAGUES, SNAPSHOT_BOOKS, loadFixtures, loadMatches, seasonStart } from './data.js';
+import { LEAGUES, loadFixtures, loadMatches, normalise, seasonStart } from './data.js';
 import { COMPETITIONS, createEspn } from './espn.js';
 import { Cache } from './http.js';
 import { fit, predict } from './model.js';
 import { createNews, rankNews } from './news.js';
-import { bestPicks, describe, picksFor } from './picks.js';
+import { bestBets, describe, evaluate, playerForm } from './picks.js';
 import { asBook, createSnai } from './snai.js';
 import { predictionFrom, slim } from './choice.js';
 import { margin, movement } from './odds.js';
@@ -19,8 +19,9 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const AHEAD = 14 * DAY;
 const CUP_AHEAD = 60 * DAY; // European cups pause for weeks, so look further for their next round
-const LIVE_BOOKS = ['Bet365', 'DraftKings'];
-export const BOOKMAKERS = [...new Set([...LIVE_BOOKS, 'Snai', ...SNAPSHOT_BOOKS])];
+const BET_AHEAD = 4 * DAY; // player bets are published a few days before the match
+const BET_MATCHES = 60;
+export const BOOKMAKERS = ['Bet365', 'DraftKings']; // the ones always listed
 const COMP = Object.fromEntries(COMPETITIONS.map((c) => [c.slug, c]));
 const LANG = Object.fromEntries(COMPETITIONS.filter((c) => c.csv).map((c) => [c.csv, c.lang]));
 
@@ -32,6 +33,8 @@ export function createEngine({
   const settings = new Settings(join(dataDir, 'settings.json'));
   const tracker = new Tracker(join(dataDir, 'predictions.json'));
   const previews = new Map(); // latest preview per match, so the list can use its bookmakers
+  const extras = new Map(); // DraftKings' other bets and the players' form, per match
+  const doubts = new Map(); // names of players who may not play, per match
   let lastUpdate = null;
 
   const league = (code) =>
@@ -76,7 +79,8 @@ export function createEngine({
     for (const b of preview?.books ?? []) add(b, true);
     const h = index.get(m.home.id);
     const a = index.get(m.away.id);
-    if (h && a && h.league === a.league && h.league === COMP[m.slug].csv) {
+    // Twice-weekly prices: only when nobody has a current one.
+    if (!books.length && h && a && h.league === a.league && h.league === COMP[m.slug].csv) {
       const f = snaps.get(`${h.league}|${h.team}|${a.team}`);
       if (f && Math.abs(f.date - m.date) < 2 * DAY) for (const b of f.books) add(b, false);
     }
@@ -96,8 +100,42 @@ export function createEngine({
   async function predictMatch(m, index, snaps) {
     const books = booksFor(m, index, snaps);
     const model = await modelView(m, index);
-    const prediction = predictionFrom(books, model, { manual: settings.manual(m.id), bookmaker: settings.bookmaker });
+    const prediction = predictionFrom(books, model, { manual: settings.manual(m.id), bookmaker: chosen() });
     return { books, model, prediction };
+  }
+
+  const chosen = () => (BOOKMAKERS.includes(settings.bookmaker) ? settings.bookmaker : 'auto');
+
+  /** Every price we know for a match, as { key, price, book }. */
+  function offersFor(m, books) {
+    const out = [];
+    const add = (key, price, book) => { if (price > 1) out.push({ key, price, book }); };
+    for (const b of books.filter((x) => x.live)) {
+      add('1', b.odds.home, b.name); add('X', b.odds.draw, b.name); add('2', b.odds.away, b.name);
+      if (b.total?.line % 1 === 0.5) { add(`O${b.total.line}`, b.total.over, b.name); add(`U${b.total.line}`, b.total.under, b.name); }
+    }
+    const extra = extras.get(m.id);
+    const ids = new Map([...(extra?.form ?? [])].map(([id, f]) => [normalise(f.name), id]));
+    for (const b of previews.get(m.id)?.books ?? []) {
+      for (const x of b.bets ?? []) add(x.key, x.price, b.name);
+      for (const x of b.scorers ?? []) if (ids.has(normalise(x.player))) add(`P:goals:1:${ids.get(normalise(x.player))}`, x.price, b.name);
+    }
+    for (const x of extra?.offers ?? []) add(x.key, x.price, 'DraftKings');
+    for (const [key, price] of Object.entries(snai.find(m)?.prices ?? {})) add(key, price, 'Snai');
+    return out;
+  }
+
+  /** The bets worth showing for one match. Always uses all bookmakers, whichever one is chosen on the page. */
+  async function betsFor(m, index, books, model) {
+    const { form = new Map() } = extras.get(m.id) ?? {};
+    const teams = previews.get(m.id)?.report?.teams;
+    const skip = (x) => {
+      const xi = teams?.[x.teamId]?.xi ?? [];
+      return xi.length === 11 ? !xi.some((p) => p.name === x.name) : doubts.get(m.id)?.has(x.name);
+    };
+    const { bets, compared } = evaluate(offersFor(m, books), predictionFrom(books, model, {}), { form, skip });
+    const stats = bets.length ? await statsFor(m, index) : {};
+    return { bets: bets.map((b) => describe(b, m, stats)), compared };
   }
 
   const publicMatch = (m) => ({
@@ -120,18 +158,18 @@ export function createEngine({
   };
 
   /** This season's figures for both teams, to put a pick in context. */
-  async function statsFor(m, index, model) {
+  async function statsFor(m, index) {
     const of = async (t, side) => {
       const ref = index.get(t.id);
       const l = ref && await soft(league(ref.league), null);
       return l ? [seasonStats(l.season, ref.team), seasonStats(l.season, ref.team, side)] : [null, null];
     };
     const [[home, homeVenue], [away, awayVenue]] = await Promise.all([of(m.home, 'home'), of(m.away, 'away')]);
-    return { home, away, homeVenue, awayVenue, model };
+    return { home, away, homeVenue, awayVenue };
   }
 
   async function allMatches() {
-    const from = new Date().setHours(0, 0, 0, 0);
+    const from = Math.min(new Date().setHours(0, 0, 0, 0), Date.now() - 3 * HOUR); // keeps late games on after midnight
     const to = Date.now() + AHEAD;
     const problems = [];
     const lists = await Promise.all(COMPETITIONS.map(async (c) => {
@@ -156,23 +194,26 @@ export function createEngine({
   async function list({ withBooks = false } = {}) {
     const [{ list: all, problems }, [index, snaps]] = await Promise.all([allMatches(), context()]);
     const candidates = [];
+    let compared = 0;
     const rows = await Promise.all(all.map(async (m) => {
       if (m.state !== 'pre' || m.date <= Date.now()) return { ...publicMatch(m), prediction: saved(m.id) };
       const { books, model, prediction } = await predictMatch(m, index, snaps);
-      const picks = m.off ? null : picksFor(prediction);
-      if (prediction) tracker.record(m, prediction, picks?.safe);
-      if (picks && m.date < Date.now() + 7 * DAY) {
-        const extra = { snai: snai.find(m), stats: await statsFor(m, index, model) };
-        candidates.push({ safe: picks.safe && describe(picks.safe, m, prediction, extra), bold: picks.bold && describe(picks.bold, m, prediction, extra) });
+      if (prediction) tracker.record(m, prediction);
+      if (!m.off && m.date < Date.now() + 7 * DAY) {
+        const found = await betsFor(m, index, books, model);
+        candidates.push(...found.bets);
+        compared += found.compared;
       }
       return { ...publicMatch(m), prediction: slim(prediction), ...(withBooks && { books }) };
     }));
+    const picks = bestBets(candidates);
+    tracker.recordBets(Object.values(picks).flatMap((x) => [...x.top, ...x.players]));
     tracker.save();
     const order = Object.fromEntries(COMPETITIONS.map((c, i) => [c.slug, i]));
     rows.sort((a, b) => a.date - b.date || order[a.slug] - order[b.slug]);
     return {
-      matches: rows, picks: bestPicks(candidates), problems: snai.problem ? [...problems, `Snai odds: ${snai.problem}`] : problems, accuracy: tracker.summary(), updated: lastUpdate ?? Date.now(),
-      settings: { bookmaker: settings.bookmaker, bookmakers: BOOKMAKERS, live: LIVE_BOOKS },
+      matches: rows, picks: { ...picks, compared }, problems: snai.problem ? [...problems, `Snai odds: ${snai.problem}`] : problems, accuracy: tracker.summary(), updated: lastUpdate ?? Date.now(),
+      settings: { bookmaker: chosen(), bookmakers: BOOKMAKERS },
     };
   }
 
@@ -194,7 +235,7 @@ export function createEngine({
     if (preview) previews.set(id, preview);
     const started = m.state !== 'pre' || m.date <= Date.now();
     const { books, model, prediction } = await predictMatch(m, index, snaps);
-    if (prediction && !started) { tracker.record(m, prediction, picksFor(prediction)?.safe); tracker.save(); }
+    if (prediction && !started) { tracker.record(m, prediction); tracker.save(); }
 
     const official = slug === 'eng.1' || [m.home, m.away].some((t) => index.get(t.id)?.league === 'E0')
       ? await tryTo('Official injury notes', news.premierLeague(), {}) : {};
@@ -229,6 +270,8 @@ export function createEngine({
     };
     const [home, away] = await Promise.all([side(m.home, 'home'), side(m.away, 'away')]);
 
+    doubts.set(id, new Set([home, away].flatMap((t) => t.absences.map((a) => a.name))));
+
     // Headlines found for both teams are about the match itself.
     const both = new Set(home.news.map((n) => n.title).filter((t) => away.news.some((n) => n.title === t)));
     const matchNews = rankNews(home.news.filter((n) => both.has(n.title))).slice(0, 8);
@@ -257,11 +300,28 @@ export function createEngine({
       const p = await soft(espn.preview(m.id, m.date), null);
       if (p) previews.set(m.id, p);
     }));
-    for (const id of previews.keys()) if (!all.some((m) => m.id === id)) previews.delete(id);
+    for (const known of [previews, extras, doubts]) for (const id of known.keys()) if (!all.some((m) => m.id === id)) known.delete(id);
+    await Promise.all(soon.filter((m) => m.date < now + BET_AHEAD).sort((a, b) => a.date - b.date).slice(0, BET_MATCHES).map(async (m) => {
+      const offers = await soft(espn.props(m), null);
+      if (!offers) return;
+      const form = new Map();
+      if (offers.some((o) => o.key.startsWith('P:'))) {
+        await Promise.all([m.home.id, m.away.id].map(async (team) => {
+          const recent = (previews.get(m.id)?.recent[team] ?? []).filter((r) => r.id !== m.id && r.date < m.date);
+          const reports = (await Promise.all(recent.map((r) => soft(espn.report(r.id), null)))).filter(Boolean);
+          for (const [id, f] of playerForm(reports, team)) form.set(id, f);
+        }));
+      }
+      extras.set(m.id, { offers, form });
+    }));
     for (const x of tracker.pending(now - 105 * 60_000).slice(0, 40)) {
       const day = COMP[x.slug] ? await soft(espn.today(x.slug, x.date), []) : [];
       const m = day.find((y) => y.id === x.id);
-      if (m) tracker.settle(m);
+      if (!m) continue;
+      if (!tracker.needsReport(m.id)) { tracker.settle(m); continue; }
+      // Player figures are complete a little after the final whistle.
+      const report = now - m.date > 2.5 * HOUR ? await soft(espn.report(m.id), null) : null;
+      if (report || now - m.date > 2 * DAY) tracker.settle(m, report);
     }
     await list(); // records the current predictions
     lastUpdate = Date.now();
