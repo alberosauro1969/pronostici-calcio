@@ -11,7 +11,7 @@
 <header>
   <h1><span aria-hidden="true">⚽</span> Football predictions</h1>
   <div id="record" class="muted"></div>
-  <label class="field">Odds from
+  <label class="field"><span>Odds from</span>
     <select id="bookmaker"></select>
   </label>
 </header>
@@ -28,10 +28,10 @@
       <select id="competition" aria-label="Competition"><option value="">All competitions</option></select>
       <input id="search" type="search" placeholder="Find a team" aria-label="Find a team">
     </div>
-    <div class="key" aria-hidden="true"><span><i class="home"></i>Home win</span><span><i class="draw"></i>Draw</span><span><i class="away"></i>Away win</span></div>
+    <div id="days" role="group" aria-label="Day"></div>
     <div id="list"><p class="muted pad">Loading matches…</p></div>
   </section>
-  <section id="detail" aria-label="Match analysis" tabindex="-1"><p class="muted pad">Choose a match to see its prediction, news and statistics.</p></section>
+  <section id="detail" aria-label="Match analysis" tabindex="-1"><p class="muted pad">Loading…</p></section>
 </main>
 <script src="app.js"></script>
 </body>
