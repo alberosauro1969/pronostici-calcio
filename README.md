@@ -14,8 +14,8 @@ Matches for the next two weeks (during a long break of the European cups, the Bu
 
 Open a match to see:
 
-- **Prediction:** win/draw/win, score, expected goals, over/under and both teams to score. All are for 90 minutes, without extra time.
-- **Why:** the main facts, including how far the odds have moved since they opened.
+- **Team analysis:** the two teams compared without any odds: results, attack, defence, chances, home and away, corners, discipline, form, rest, missing players and past meetings, with a short conclusion and its own percentages.
+- **Prediction:** win/draw/win, score, expected goals, over/under and both teams to score. All are for 90 minutes, without extra time. It also says how far the odds have moved since they opened.
 - **Who might be missing:** official notes for the Premier League. Elsewhere, players who were sent off, are named in injury headlines, or were left out of the last squad. "To check" means exactly that: read the source.
 - **Official line-ups**, about an hour before kick-off.
 - **News** from the last few days, in the language of the team's country.
@@ -37,7 +37,7 @@ snai.it refuses automated visits, so its odds come from [OddsPapi](https://oddsp
 
 ## Best picks and Risky
 
-For every match in the next days the app compares every price from Bet365 and DraftKings: result, double chance, goals, both teams to score, each team's goals and, when published, bets on single players (shots, shots on target, goals, assists, fouls, saves, cards). It works out the chance of each bet, multiplies it by the price, and picks the best value, one bet per match. The picks are listed by date and time.
+For every match in the next days the app compares every price from Bet365 and DraftKings: result, double chance, goals, both teams to score, each team's goals and, when published, bets on single players (shots, shots on target, goals, assists, fouls, saves, cards). It works out the chance of each bet, multiplies it by the price, and picks the best value, one bet per match. Each match bet also shows the chance the team analysis gives it on its own. The picks are listed by date and time.
 
 - **Best bet of this match:** every match with odds shows its own best-value bet at 1.30 to 1.60, or the best match bet from 1.20 to 2.00 if there is none.
 - **Best picks:** the strongest bets across all matches, at odds from 1.30 to 1.60.
@@ -63,11 +63,13 @@ Scores, goalscorers and red cards of today's matches, refreshed every 30 seconds
 
 ## How it predicts
 
-Bookmakers' odds react to injuries, line-ups and form within minutes, so the app starts from them. It removes the bookmaker's margin, corrects a small bias against favourites, and works out the chance of every score. If a match has no odds yet, it uses a model built on past results and shots.
+Bookmakers' odds react to injuries, line-ups and form within minutes, so the app starts from them. It removes the bookmaker's margin, corrects a small bias against favourites, and works out the chance of every score. If a match has no odds yet, it uses the team analysis.
 
 This was tested, not assumed:
 
-- Mixing the results model into the odds made predictions worse, so it is shown only as a second opinion.
+- The team analysis was built by trying about twenty aspects of each team on seasons 2019/20 to 2024/25. Goals and shots on target, total shots, and points per match carry nearly all the information. Form, rest, past meetings, cards and corners added almost nothing once those are known, so the page shows them but does not count them.
+- It is clearly better than the simpler results model it replaced (log loss 0.9863 against 0.9919 below; 47.0% of results right against 45.4% on 3,071 matches of Serie B, the Championship and the Eredivisie, which were not used to build it).
+- Mixing it into the odds still made predictions and bets worse, on 9,651 matches. So the final percentages and the choice of bets come from the odds, and the analysis stands next to them as an independent opinion.
 - In 989 matches, odds moved against teams with missing regulars, and by kick-off the absences added nothing measurable. Adjusting for news again would count it twice.
 
 Accuracy on 2,496 matches in the five big leagues (2025/26 up to 21 December 2026):
@@ -76,7 +78,7 @@ Accuracy on 2,496 matches in the five big leagues (2025/26 up to 21 December 202
 |---|---|---|
 | This app | 53.6% | 0.9737 |
 | Raw bookmaker odds | 53.6% | 0.9745 |
-| Results model alone | 52.2% | 0.9919 |
+| Team analysis alone | 52.6% | 0.9863 |
 | League averages only | 44.3% | 1.0712 |
 
 It got over/under 2.5 goals right 58.8% of the time, both teams to score 56.5%, and the exact score 11.5%. Run `node bot.js backtest` to repeat the test.
