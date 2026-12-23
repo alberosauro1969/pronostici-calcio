@@ -1,11 +1,11 @@
 // Brings everything together: fixtures, odds, statistics, news and the final prediction.
 
 import { join } from 'node:path';
+import { aspects, assess, rankings, rate, verdict } from './assess.js';
 import { absences, reasons, recentStats, restDays, seasonStats, squadOf, topScorers } from './analysis.js';
 import { LEAGUES, loadFixtures, loadMatches, normalise, seasonStart } from './data.js';
 import { COMPETITIONS, createEspn } from './espn.js';
 import { Cache } from './http.js';
-import { fit, predict } from './model.js';
 import { createNews, rankNews } from './news.js';
 import { bestBets, describe, evaluate, playerForm } from './picks.js';
 import { asBook, createSnai } from './snai.js';
@@ -45,10 +45,9 @@ export function createEngine({
       if (!all.length) return null;
       const latest = Math.max(...all.map((m) => m.season));
       const season = all.filter((m) => m.season === latest);
-      return {
-        code, season, teams: [...new Set(season.flatMap((m) => [m.home, m.away]))],
-        model: all.length >= 30 ? fit(all, { asOf: Date.now(), topTier: LEAGUES[code].topTier }) : null,
-      };
+      const teams = [...new Set(season.flatMap((m) => [m.home, m.away]))];
+      const ratings = all.length >= 30 ? rate(all, { topTier: LEAGUES[code].topTier }) : null;
+      return { code, season, teams, ratings, ranks: rankings({ season, teams, ratings }) };
     });
 
   /** ESPN team id -> league and name in the results feed. */
@@ -95,7 +94,7 @@ export function createEngine({
     const a = index.get(m.away.id);
     if (!h || !a || h.league !== a.league) return null;
     const l = await soft(league(h.league), null);
-    return l?.model ? predict(l.model, h.team, a.team, { neutral: m.neutral }) : null;
+    return l?.ratings ? assess(l.ratings, h.team, a.team, { neutral: m.neutral }) : null;
   }
 
   async function predictMatch(m, index, snaps) {
@@ -134,7 +133,7 @@ export function createEngine({
       const xi = teams?.[x.teamId]?.xi ?? [];
       return xi.length === 11 ? !xi.some((p) => p.name === x.name) : doubts.get(m.id)?.has(x.name);
     };
-    const { bets, single, compared } = evaluate(offersFor(m, books), predictionFrom(books, model, {}), { form, skip });
+    const { bets, single, compared } = evaluate(offersFor(m, books), predictionFrom(books, model, {}), { form, skip, model });
     const stats = bets.length || single ? await statsFor(m, index) : {};
     return { bets: bets.map((b) => describe(b, m, stats)), single: single && describe(single, m, stats), compared };
   }
@@ -263,7 +262,7 @@ export function createEngine({
       return {
         recent, rest: restDays(m.date, recent),
         season: l && seasonStats(l.season, ref.team), venue: l && !m.neutral ? seasonStats(l.season, ref.team, which) : null,
-        league: ref ? LEAGUES[ref.league].name : null, last: recentStats(reports, t.id), scorers: topScorers(reports, t.id),
+        league: ref ? LEAGUES[ref.league].name : null, team: ref?.team ?? null, ranks: l?.ranks ?? null, last: recentStats(reports, t.id), scorers: topScorers(reports, t.id),
         table: table[t.id] ?? null, news: headlines, lineup: lineups[which],
         absences: absences({
           teamId: t.id, slug, kickoff: m.date, squad, reports, lineup: lineups[which], official: club ? official[club] : [], news: headlines,
@@ -282,12 +281,15 @@ export function createEngine({
     const move = !started && m.odds ? movement(m.odds) : null;
     const h2h = (preview?.h2h ?? []).filter((g) => g.date < m.date).slice(0, 5);
     const shown = started ? null : prediction;
+    const compared = aspects({ match: m, home, away, h2h });
+    for (const t of [home, away]) { delete t.ranks; delete t.team; }
     return {
       ...publicMatch(m), started, prediction: started ? saved(id) : prediction, model: started ? null : model,
       movement: move && { ...move, provider: m.odds.provider },
       books: started ? [] : books.map((b) => ({ ...b, margin: margin(b.odds) })),
       manual: settings.manual(id), matchNews, h2h, homeTeam: home, awayTeam: away,
-      reasons: reasons({ match: m, home, away, movement: move, h2h, prediction: shown, lineups: lineups.home && lineups.away }),
+      aspects: compared, verdict: verdict(m, compared, started ? null : model),
+      reasons: reasons({ match: m, movement: move, prediction: shown }),
       problems, updated: Date.now(),
     };
   }

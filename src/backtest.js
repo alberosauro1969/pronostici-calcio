@@ -1,7 +1,7 @@
 // Walk-forward backtest: every match is predicted using only earlier results.
 
 import { LEAGUES, loadMatches } from './data.js';
-import { fit, predict } from './model.js';
+import { assess, rate as rateTeams } from './assess.js';
 import { implied, pickScore, predictFromOdds } from './odds.js';
 
 const emptyScore = () => ({ n: 0, logLoss: 0, hits: 0 });
@@ -24,7 +24,7 @@ export function evaluate(matches, testSeasons, options = {}) {
     if (m.date !== fittedFor) {
       // Same window as the live bot: this season plus the two before it.
       const history = matches.filter((x) => x.date < m.date && x.season >= m.season - 2);
-      model = fit(history, { ...options, asOf: m.date });
+      model = rateTeams(history, { ...options, asOf: m.date });
       const c = [0, 0, 0];
       for (const x of history) c[x.hg > x.ag ? 0 : x.hg === x.ag ? 1 : 2]++;
       base = c.map((v) => v / history.length);
@@ -32,7 +32,7 @@ export function evaluate(matches, testSeasons, options = {}) {
     }
     const market = implied(m.odds);
     if (!market) continue; // score all three on exactly the same matches
-    const p = predict(model, m.home, m.away);
+    const p = assess(model, m.home, m.away);
     const probs = [p.pHome, p.pDraw, p.pAway];
     const outcome = m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2;
     add(out.model, probs, outcome);
@@ -82,7 +82,7 @@ export function formatBacktest(r) {
   const lines = [
     `${r.app.n} matches, each predicted using only earlier results`, '',
     `${''.padEnd(22)}${'correct'.padStart(7)}${'log loss'.padStart(12)}`,
-    row('This app (odds)', r.app), row('Raw bookmaker odds', r.market), row('Results model alone', r.model), row('League averages only', r.baseline),
+    row('This app (odds)', r.app), row('Raw bookmaker odds', r.market), row('Team analysis alone', r.model), row('League averages only', r.baseline),
     '', 'Log loss: lower is better.', '',
     `Over/under 2.5 goals right:  ${rate(r.goals)}`, `Both teams to score right:   ${rate(r.btts)}`,
     `Exact score right:           ${((100 * r.exact) / r.app.n).toFixed(1)}%`,

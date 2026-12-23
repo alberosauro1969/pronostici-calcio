@@ -114,11 +114,14 @@ function bestPrices(offers) {
 
 /**
  * All bets of one match within the two price ranges, with their chance and value, and `single`: the match's own pick.
+ * `model` is the team analysis: its own chance is shown next to each match bet, but does not change the choice,
+ * because on 9,651 matches mixing it with the odds made the bets worse.
  * offers: [{ key, price, book }]; form: Map of player id -> playerForm; skip(form) leaves out players who may not play.
  */
-export function evaluate(offers, prediction, { form = new Map(), skip = () => false } = {}) {
+export function evaluate(offers, prediction, { form = new Map(), skip = () => false, model = null } = {}) {
   if (prediction?.source !== 'odds' || prediction.xgHome === undefined) return { bets: [], single: null, compared: 0 };
   const chance = chances(prediction);
+  const own = model && chances(model);
   const bets = [];
   const spare = [];
   for (const o of bestPrices(offers)) {
@@ -134,7 +137,7 @@ export function evaluate(offers, prediction, { form = new Map(), skip = () => fa
       p = playerChance(stat, +k, o.price, who);
     } else p = chance(o.key);
     const value = p * o.price - 1;
-    if (value < TOO_GOOD) (range ? bets : spare).push({ ...o, p, value, range, form: who });
+    if (value < TOO_GOOD) (range ? bets : spare).push({ ...o, p, value, range, form: who, own: who || !own ? null : own(o.key) });
   }
   for (const list of [bets, spare]) list.sort((a, b) => b.value - a.value);
   return { bets, single: bets.find((b) => b.range === 'best') ?? spare[0] ?? null, compared: offers.length };
@@ -171,7 +174,7 @@ export function describe(bet, match, stats = {}) {
     id: match.id, slug: match.slug, date: match.date, key: bet.key, range: bet.range, kind: player ? 'player' : 'match',
     text: player ? `${player.name} ${PLAYER_BETS[stat].text(+k)}` : matchBetText(bet.key, match.home.name, match.away.name),
     price: Math.floor(bet.price * 100 + 1e-6) / 100, book: bet.book, others: bet.others.map((o) => ({ book: o.book, price: Math.floor(o.price * 100 + 1e-6) / 100 })),
-    p: bet.p, value: bet.value, fair: Math.ceil(100 / bet.p) / 100, background: background(bet, match, stats),
+    p: bet.p, own: bet.own ?? null, value: bet.value, fair: Math.ceil(100 / bet.p) / 100, background: background(bet, match, stats),
   };
 }
 

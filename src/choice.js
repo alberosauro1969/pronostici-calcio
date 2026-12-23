@@ -47,7 +47,7 @@ export function predictionFrom(books, model, choices) {
   const p = choice && predictFromOdds(choice.list, choice.total);
   let prediction = null;
   if (p) prediction = { ...p, source: 'odds', label: choice.label, kind: choice.kind, missing: choice.missing ?? null };
-  else if (model) prediction = { ...model, source: 'model', label: 'Results and shots only', kind: 'model', missing: null };
+  else if (model) prediction = { ...model, source: 'model', label: 'Team analysis only', kind: 'model', missing: null };
   if (prediction) prediction.score = pickScore(prediction);
   return prediction;
 }
