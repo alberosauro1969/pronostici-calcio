@@ -15,6 +15,7 @@ Matches for the next two weeks (during a long break of the European cups, the Bu
 Open a match to see:
 
 - **Team analysis:** the two teams compared without any odds: results, attack, defence, chances, home and away, corners, discipline, form, rest, missing players and past meetings, with a short conclusion and its own percentages.
+- **Expected shots and corners:** shots, shots on target and corners for each team and the match, with the usual range. On 10,309 past matches the team expected to have more did so 70% of the time for shots, 69% for shots on target and 65% for corners; match totals were barely better than the league average.
 - **Prediction:** win/draw/win, score, expected goals, over/under and both teams to score. All are for 90 minutes, without extra time. It also says how far the odds have moved since they opened.
 - **Who might be missing:** official notes for the Premier League. Elsewhere, players who were sent off, are named in injury headlines, or were left out of the last squad. "To check" means exactly that: read the source.
 - **Official line-ups**, about an hour before kick-off.
