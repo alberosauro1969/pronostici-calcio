@@ -86,9 +86,10 @@ test('the team analysis favours stronger teams, never sees the future and explai
   const all = aspects({ match, home: side('Inter'), away: side('Verona', { rest: 3, recent: [{ result: 'L' }], absences: missing }), h2h: met });
   const by = Object.fromEntries(all.map((x) => [x.key, x]));
   assert.deepEqual(['attack', 'form', 'rest', 'absences', 'meetings'].map((k) => by[k].better), Array(5).fill('home'));
-  assert.equal(by.absences.away.text, 'Key Man');
-  assert.equal(by.meetings.home.text, 'Won 3 of the last 3');
-  assert.match(verdict(match, all, p), /^Inter are ahead on .*attack.*in total/);
+  assert.deepEqual([by.absences.home.value, by.absences.away.value, by.meetings.home.value, by.rest.away.value], [0, 1, 3, 3], 'rumours are not counted');
+  const said = verdict(match, all);
+  assert.match(said[0], /^Inter look stronger: better in .*attack/);
+  assert.deepEqual(said.slice(1), ['Inter are in better form.', 'Inter are better rested.']);
   const foreign = aspects({ match, home: side('Inter'), away: side('Verona', { league: 'La Liga' }) });
   assert.equal(foreign.find((x) => x.key === 'attack').better, null, 'places in different leagues are not compared');
   const nothing = side(null, { league: null, ranks: null, recent: [], rest: null });
@@ -374,7 +375,7 @@ test('uses odds first, results when there are none, and nothing when it knows no
   const d = await engine.detail('ita.1', '1');
   assert.equal(d.homeTeam.table.rank, 1);
   assert.equal(d.homeTeam.news[0].topics[0], 'injury');
-  assert.ok(d.reasons.length && d.model && d.movement && Array.isArray(d.aspects) && d.verdict);
+  assert.ok(d.reasons.length && d.model && d.movement && Array.isArray(d.aspects) && Array.isArray(d.verdict));
   assert.ok(!('ranks' in d.homeTeam), 'working data is not published');
   assert.equal(await engine.detail('ita.1', '12345'), null);
   assert.equal(await engine.detail('nope', '1'), null);
