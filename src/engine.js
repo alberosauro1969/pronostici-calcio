@@ -296,7 +296,7 @@ export function createEngine({
       books: started ? [] : books.map((b) => ({ ...b, margin: margin(b.odds) })),
       manual: settings.manual(id), matchNews, h2h, homeTeam: home, awayTeam: away,
       counts: started ? null : await countsView(m, index),
-      aspects: compared, verdict: verdict(m, compared, started ? null : model),
+      aspects: compared, verdict: verdict(m, compared),
       reasons: reasons({ match: m, movement: move, prediction: shown }),
       problems, updated: Date.now(),
     };

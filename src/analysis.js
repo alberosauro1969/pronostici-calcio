@@ -163,10 +163,10 @@ export function reasons({ match, movement, prediction }) {
   if (movement) {
     const [side, change] = Math.abs(movement.home) >= Math.abs(movement.away) ? [match.home.name, movement.home] : [match.away.name, movement.away];
     if (Math.abs(change) >= 1.5) {
-      out.push(`The odds have moved ${change > 0 ? 'towards' : 'away from'} ${side} since they opened (${change > 0 ? '+' : '−'}${Math.abs(change).toFixed(1)} points). Injuries, line-ups and other news usually show up here.`);
-    } else out.push('The odds have barely moved since they opened, so no news has changed the picture much.');
+      out.push(`Bookmakers now give ${side} ${change > 0 ? 'more' : 'less'} chance than at first, often a sign of team news.`);
+    }
   }
-  if (prediction && Math.max(prediction.pHome, prediction.pDraw, prediction.pAway) < 0.45) out.push('No outcome stands out here: treat this one as open.');
+  if (prediction && Math.max(prediction.pHome, prediction.pDraw, prediction.pAway) < 0.45) out.push('No clear favourite: treat this match as open.');
   return out;
 }
 export const restDays = (kickoff, recent) => {

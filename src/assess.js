@@ -76,7 +76,6 @@ export function expectCounts(rates, home, away, { neutral = false } = {}) {
 
 const n1 = (x) => x.toFixed(1);
 const known = (v, value) => (v === null ? NaN : value); // a figure the league's feed does not have
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const missing = (t) => t.absences.filter((x) => x.regular && (x.certainty === 'out' || x.certainty === 'doubt'));
 
 /** Where each team of a league ranks in every aspect. Null until everyone has played a few matches. */
@@ -98,21 +97,17 @@ export function rankings({ season, teams, ratings }) {
   };
 }
 
-const text = {
-  strength: (s) => `${n1(s.all.points)} points per match`,
-  attack: (s) => `${n1(s.all.scored)} goals per match`,
-  defence: (s) => `${n1(s.all.conceded)} conceded per match`,
-  chances: (s) => (s.all.xg !== null ? `${n1(s.all.xg)} expected goals per match, ${n1(s.all.xgAgainst)} allowed` : `${n1(s.all.shots)} shots per match, ${n1(s.all.shotsAgainst)} allowed`),
-  home: (s) => `${n1(s.home.points)} points per home match`,
-  away: (s) => `${n1(s.away.points)} points per away match`,
-  corners: (s) => `${n1(s.all.corners)} per match, ${n1(s.all.cornersAgainst)} allowed`,
-  discipline: (s) => `${n1(s.all.yellow)} yellow cards per match`,
+const value = {
+  strength: (s) => n1(s.all.points), attack: (s) => n1(s.all.scored), defence: (s) => n1(s.all.conceded),
+  chances: (s) => (s.all.xg !== null ? `${n1(s.all.xg)} – ${n1(s.all.xgAgainst)}` : `${n1(s.all.shots)} – ${n1(s.all.shotsAgainst)}`),
+  home: (s) => n1(s.home.points), away: (s) => n1(s.away.points),
+  corners: (s) => `${n1(s.all.corners)} – ${n1(s.all.cornersAgainst)}`, discipline: (s) => n1(s.all.yellow),
 };
-const LEAGUE = [['strength', 'Results this season', true], ['attack', 'Attack', true], ['defence', 'Defence', true], ['chances', 'Chances created and allowed', true],
-  ['venue', 'Home and away record', false], ['corners', 'Corners', false], ['discipline', 'Discipline', false]];
+const LEAGUE = [['strength', 'Points per match', true], ['attack', 'Goals scored', true], ['defence', 'Goals conceded', true], ['chances', 'Chances made – allowed', true],
+  ['venue', 'Points at home / away', false], ['corners', 'Corners won – allowed', false], ['discipline', 'Yellow cards', false]];
 
 /**
- * Every aspect as { key, title, counts, home, away, better }. Each side has `text` and, for league
+ * Every aspect as { key, title, counts, home, away, better }. Each side has `value` and, for league
  * figures, `rank` and `of`. `better` is 'home', 'away', 'even', or null when the two cannot be compared.
  * home, away: { league, team, ranks, recent, rest, absences }.
  */
@@ -125,58 +120,56 @@ export function aspects({ match, home, away, h2h = [] }) {
     const side = (t, venue) => {
       const k = key === 'venue' ? venue : key;
       const place = t.ranks?.[k]?.get(t.team);
-      return place ? { ...place, text: text[k](t.ranks.stats.get(t.team)) } : null;
+      return place ? { ...place, value: value[k](t.ranks.stats.get(t.team)) } : null;
     };
     const [h, a] = [side(home, 'home'), side(away, 'away')];
-    if (!h && !a) continue;
-    out.push({ key, title, counts, home: h, away: a, better: h && a && same ? better(a.rank - h.rank, Math.max(2, h.of * 0.15)) : null });
+    if (!h || !a) continue;
+    out.push({ key, title, counts, home: h, away: a, better: same ? better(a.rank - h.rank, Math.max(2, h.of * 0.15)) : null });
   }
 
   const form = (t) => {
     if (!t.recent.length) return null;
     const n = (r) => t.recent.filter((x) => x.result === r).length;
-    return { points: (3 * n('W') + n('D')) / t.recent.length, text: `${n('W')} won, ${n('D')} drawn, ${n('L')} lost` };
+    return { points: (3 * n('W') + n('D')) / t.recent.length, value: `${n('W')} won, ${n('D')} drawn, ${n('L')} lost` };
   };
   const [fh, fa] = [form(home), form(away)];
-  if (fh && fa) out.push({ key: 'form', title: 'Last five matches', counts: false, home: { text: fh.text }, away: { text: fa.text }, better: better(fh.points - fa.points, 0.6) });
+  if (fh && fa) out.push({ key: 'form', title: 'Last five matches', counts: false, home: { value: fh.value }, away: { value: fa.value }, better: better(fh.points - fa.points, 0.6) });
   if (home.rest !== null && away.rest !== null) {
     const tired = Math.min(home.rest, away.rest) <= 4; // beyond that, more rest makes no difference
-    out.push({ key: 'rest', title: 'Rest', counts: false, home: { text: plural(home.rest, 'day') }, away: { text: plural(away.rest, 'day') }, better: tired ? better(home.rest - away.rest, 2) : 'even' });
+    out.push({ key: 'rest', title: 'Days of rest', counts: false, home: { value: home.rest }, away: { value: away.rest }, better: tired ? better(home.rest - away.rest, 2) : 'even' });
   }
   const [mh, ma] = [missing(home), missing(away)];
-  const names = (l) => (l.length ? l.slice(0, 3).map((x) => x.name).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : '') : 'Nobody confirmed');
-  if (mh.length || ma.length) out.push({ key: 'absences', title: 'Regular starters missing or doubtful', counts: false, home: { text: names(mh) }, away: { text: names(ma) }, better: better(ma.length - mh.length, 1) });
+  if (mh.length || ma.length) out.push({ key: 'absences', title: 'Key players missing', counts: false, home: { value: mh.length }, away: { value: ma.length }, better: better(ma.length - mh.length, 1) });
   if (h2h.length >= 3) {
     const won = [0, 0];
     for (const g of h2h) {
       const d = (g.homeScore - g.awayScore) * (g.homeId === match.home.id ? 1 : -1);
       if (d) won[d > 0 ? 0 : 1]++;
     }
-    const side = (n) => ({ text: `Won ${n} of the last ${h2h.length}` });
-    out.push({ key: 'meetings', title: 'Past meetings', counts: false, home: side(won[0]), away: side(won[1]), better: better(won[0] - won[1], 2) });
+    out.push({ key: 'meetings', title: 'Past meetings won', counts: false, home: { value: won[0] }, away: { value: won[1] }, better: better(won[0] - won[1], 2) });
   }
   return out;
 }
 
 const list = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
 
-/** The analysis in two or three sentences. */
-export function verdict(match, all, own) {
+const NAME = { strength: 'results', attack: 'attack', defence: 'defence', chances: 'chances created' };
+
+/** The analysis in one to three short sentences. */
+export function verdict(match, all) {
+  const [H, A] = [match.home.name, match.away.name];
   const counted = all.filter((x) => x.counts && x.better);
-  const of = (side, from) => from.filter((x) => x.better === side).map((x) => x.title.charAt(0).toLowerCase() + x.title.slice(1));
+  const of = (side) => counted.filter((x) => x.better === side).map((x) => NAME[x.key]);
   const out = [];
   if (counted.length) {
-    const [h, a] = [of('home', counted), of('away', counted)];
-    if (h.length && a.length) out.push(`${match.home.name} are ahead on ${list(h)}; ${match.away.name} on ${list(a)}.`);
-    else if (h.length || a.length) out.push(`${(h.length ? match.home : match.away).name} are ahead on ${list(h.length ? h : a)}, and behind on none of the main aspects.`);
-    else out.push('The two teams are level on all the main aspects.');
+    const [h, a] = [of('home'), of('away')];
+    if (h.length && a.length) out.push(`${H} are better in ${list(h)}, ${A} in ${list(a)}.`);
+    else if (h.length || a.length) out.push(`${h.length ? H : A} look stronger: better in ${list(h.length ? h : a)}.`);
+    else out.push('The two teams look evenly matched.');
   }
-  const [h, a] = [of('home', all.filter((x) => !x.counts)), of('away', all.filter((x) => !x.counts))];
-  const side = [h.length && `for ${match.home.name}, ${list(h)}`, a.length && `for ${match.away.name}, ${list(a)}`].filter(Boolean);
-  if (side.length) out.push(`Smaller points in favour: ${side.join('; ')}.`);
-  if (own) {
-    const goals = own.xgHome + own.xgAway;
-    out.push(`Expect ${goals >= 2.9 ? 'an open match with goals' : goals <= 2.3 ? 'a tight match with few goals' : 'a normal number of goals'}: about ${n1(goals)} in total.`);
+  for (const [key, words] of [['form', 'are in better form'], ['rest', 'are better rested']]) {
+    const x = all.find((y) => y.key === key);
+    if (x?.better === 'home' || x?.better === 'away') out.push(`${x.better === 'home' ? H : A} ${words}.`);
   }
-  return out.join(' ');
+  return out;
 }
