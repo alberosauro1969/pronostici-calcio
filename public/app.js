@@ -500,12 +500,23 @@ function analysisCard(d) {
     m && el('p', { class: 'source' }, 'The first group decides the percentages of this analysis. In tests on past matches the second group added almost nothing, so it is there only to complete the picture.'));
 }
 
+/** Expected shots and corners, for each team and together. */
+function countsCard(d) {
+  if (!d.counts) return null;
+  const cell = (x, shown = Math.round(x.mean)) => el('td', {}, el('b', {}, shown), el('div', { class: 'small muted' }, `${x.low}–${x.high}`));
+  const row = (k, label) => d.counts[k] && el('tr', {}, el('td', {}, label), cell(d.counts[k].home), cell(d.counts[k].away), cell(d.counts[k].total, Math.round(d.counts[k].home.mean) + Math.round(d.counts[k].away.mean)));
+  return card('Expected shots and corners',
+    el('div', { class: 'scroll' }, el('table', { class: 'counts' }, el('thead', {}, el('tr', {}, ['', d.home.name, d.away.name, 'Match'].map((t) => el('th', { scope: 'col' }, t)))),
+      el('tbody', {}, row('shots', 'Shots'), row('onTarget', 'Shots on target'), row('corners', 'Corners')))),
+    el('p', { class: 'source' }, 'The small numbers are the usual range: about three matches in four end inside it. In a test on 10,309 past matches the team expected to have more shots did so 70% of the time, and the team expected to have more corners 65%. Match totals are much harder: these estimates were barely better than the league average.'));
+}
+
 function renderDetail(d, keepScroll) {
   const box = $('detail');
   const top = box.scrollTop;
   box.replaceChildren(el('div', { class: 'inner' },
     el('button', { class: 'back', onclick: () => { closeMatch(); render(); } }, `← ${{ matches: 'Back', picks: 'Back to best picks', risky: 'Back to risky bets', live: 'Back to live scores' }[view]}`),
-    headCard(d), analysisCard(d), predictionCard(d), singleCard(d),
+    headCard(d), analysisCard(d), predictionCard(d), singleCard(d), countsCard(d),
     lineupCard(d), absenceCard(d), newsCard(d), oddsCard(d), statsCard(d), formCard(d),
     d.problems.length > 0 && el('p', { class: 'source warn' }, `Missing right now: ${d.problems.join('; ')}.`),
     el('p', { class: 'small muted' }, `Updated at ${new Date(d.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}. This page refreshes by itself. A prediction is a probability, not a certainty.`)));

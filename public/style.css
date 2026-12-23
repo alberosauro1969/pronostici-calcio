@@ -202,3 +202,5 @@ td:not(:first-child) { white-space: nowrap; }
 .own .nums { font-size: 13px; }
 .own p { margin-top: 8px; }
 .moves { margin-top: 14px; font-size: 14px; }
+.counts b { font-size: 18px; }
+.counts th { overflow-wrap: anywhere; }
