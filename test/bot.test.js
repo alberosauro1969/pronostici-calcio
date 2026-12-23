@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { aspects, assess, rankings, rate, verdict } from '../src/assess.js';
+import { aspects, assess, expectCounts, rankings, rate, rateCounts, verdict } from '../src/assess.js';
 import { absences, restDays, returnDate, seasonStats, squadOf } from '../src/analysis.js';
 import { parseCsv, parseDate, seasonStart, toFixtures, toMatches } from '../src/data.js';
 import { createEngine } from '../src/engine.js';
@@ -93,6 +93,20 @@ test('the team analysis favours stronger teams, never sees the future and explai
   assert.equal(foreign.find((x) => x.key === 'attack').better, null, 'places in different leagues are not compared');
   const nothing = side(null, { league: null, ranks: null, recent: [], rest: null });
   assert.deepEqual(aspects({ match, home: nothing, away: nothing }), []);
+});
+
+test('expected shots and corners follow past matches and never the future', () => {
+  const asOf = Date.UTC(2025, 9, 25);
+  const strong = { Inter: 6, Verona: -4 };
+  const full = SERIE_A.map((m) => ({ ...m, hs: 13 + (strong[m.home] ?? 0), as: 11 + (strong[m.away] ?? 0), hst: null, ast: null, hc: 6, ac: 4 }));
+  const x = expectCounts(rateCounts(full, { asOf }), 'Inter', 'Verona');
+  assert.deepEqual(Object.keys(x), ['shots', 'corners'], 'a figure the feed does not have is left out');
+  assert.ok(x.shots.home.mean > 15 && x.shots.away.mean < 10);
+  close(x.shots.total.mean, x.shots.home.mean + x.shots.away.mean, 1e-9);
+  for (const k of ['home', 'away', 'total']) assert.ok(x.shots[k].low < x.shots[k].mean && x.shots[k].mean < x.shots[k].high);
+  close(x.corners.home.mean, 6, 0.5);
+  assert.deepEqual(expectCounts(rateCounts(full.map((m) => (m.date >= asOf ? { ...m, hs: 40 } : m)), { asOf }), 'Inter', 'Verona'), x);
+  assert.equal(expectCounts(rateCounts(SERIE_A, { asOf }), 'Inter', 'Verona'), null);
 });
 
 test('season statistics split home and away', () => {
