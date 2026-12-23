@@ -1,7 +1,7 @@
 // Brings everything together: fixtures, odds, statistics, news and the final prediction.
 
 import { join } from 'node:path';
-import { aspects, assess, rankings, rate, verdict } from './assess.js';
+import { aspects, assess, expectCounts, rankings, rate, rateCounts, verdict } from './assess.js';
 import { absences, reasons, recentStats, restDays, seasonStats, squadOf, topScorers } from './analysis.js';
 import { LEAGUES, loadFixtures, loadMatches, normalise, seasonStart } from './data.js';
 import { COMPETITIONS, createEspn } from './espn.js';
@@ -47,7 +47,8 @@ export function createEngine({
       const season = all.filter((m) => m.season === latest);
       const teams = [...new Set(season.flatMap((m) => [m.home, m.away]))];
       const ratings = all.length >= 30 ? rate(all, { topTier: LEAGUES[code].topTier }) : null;
-      return { code, season, teams, ratings, ranks: rankings({ season, teams, ratings }) };
+      const counts = rateCounts(all, { topTier: LEAGUES[code].topTier });
+      return { code, season, teams, ratings, counts, ranks: rankings({ season, teams, ratings }) };
     });
 
   /** ESPN team id -> league and name in the results feed. */
@@ -95,6 +96,12 @@ export function createEngine({
     if (!h || !a || h.league !== a.league) return null;
     const l = await soft(league(h.league), null);
     return l?.ratings ? assess(l.ratings, h.team, a.team, { neutral: m.neutral }) : null;
+  }
+
+  async function countsView(m, index) {
+    const [h, a] = [index.get(m.home.id), index.get(m.away.id)];
+    const l = h && a && h.league === a.league ? await soft(league(h.league), null) : null;
+    return l ? expectCounts(l.counts, h.team, a.team, { neutral: m.neutral }) : null;
   }
 
   async function predictMatch(m, index, snaps) {
@@ -288,6 +295,7 @@ export function createEngine({
       movement: move && { ...move, provider: m.odds.provider },
       books: started ? [] : books.map((b) => ({ ...b, margin: margin(b.odds) })),
       manual: settings.manual(id), matchNews, h2h, homeTeam: home, awayTeam: away,
+      counts: started ? null : await countsView(m, index),
       aspects: compared, verdict: verdict(m, compared, started ? null : model),
       reasons: reasons({ match: m, movement: move, prediction: shown }),
       problems, updated: Date.now(),

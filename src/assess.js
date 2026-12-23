@@ -45,6 +45,35 @@ export function assess(r, home, away, { neutral = false } = {}) {
   return { xgHome: h, xgAway: a, ...summarise(scoreMatrix(h, a, RHO)) };
 }
 
+// Shots, shots on target and corners. `spread`: how much results vary around the estimate, for one team
+// and for both together, measured on 10,309 matches of eight leagues (2023/24 to December 2026).
+const COUNTS = {
+  shots: { of: ['hs', 'as'], fit: SHOTS, spread: [1.7, 1.33] },
+  onTarget: { of: ['hst', 'ast'], fit: { ...SHOTS, prior: 10, newcomer: 0.8 }, spread: [1.15, 1.09] },
+  corners: { of: ['hc', 'ac'], fit: { ...SHOTS, halfLife: 200, prior: 20, newcomer: 0.9 }, spread: [1.47, 1.16] },
+};
+
+export function rateCounts(matches, { asOf = Date.now(), topTier = true } = {}) {
+  return Object.fromEntries(Object.entries(COUNTS).map(([k, c]) => {
+    const [h, a] = c.of;
+    const known = matches.filter((m) => m.date < asOf && Number.isFinite(m[h]) && Number.isFinite(m[a])).map((m) => ({ ...m, hg: m[h], ag: m[a], hst: null, ast: null }));
+    return [k, known.length >= 30 ? fit(known, { asOf, topTier, ...c.fit }) : null];
+  }));
+}
+
+/** Expected shots, shots on target and corners, each with the range that holds about three times in four. */
+export function expectCounts(rates, home, away, { neutral = false } = {}) {
+  const out = {};
+  for (const [k, model] of Object.entries(rates)) {
+    if (!model) continue;
+    const p = predict(model, home, away, { neutral });
+    const item = (mean, spread) => { const w = Math.sqrt(spread * mean); return { mean, low: Math.max(0, Math.round(mean - w)), high: Math.round(mean + w) }; };
+    const [team, both] = COUNTS[k].spread;
+    out[k] = { home: item(p.xgHome, team), away: item(p.xgAway, team), total: item(p.xgHome + p.xgAway, both) };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 const n1 = (x) => x.toFixed(1);
 const known = (v, value) => (v === null ? NaN : value); // a figure the league's feed does not have
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
