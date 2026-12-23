@@ -93,6 +93,7 @@ function betBody(x) {
     el('div', { class: 'call' }, el('b', {}, x.text), el('span', { class: 'odds' }, el('strong', {}, dec(x.price, 2)), el('small', {}, x.book))),
     el('div', { class: 'meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.round(x.p * 100)}%` })),
     el('div', { class: 'facts' }, el('span', {}, el('b', {}, pct(x.p)), ' chance'), el('span', { class: tone }, note)),
+    x.own != null && x.won === undefined && el('div', { class: 'small' }, `Team analysis on its own: ${pct(x.own)}${x.own < x.p - 0.07 ? ', less convinced' : x.own > x.p + 0.07 ? ', more convinced' : ', agrees'}`),
     x.others?.length > 0 && el('div', { class: 'small muted' }, `Also ${x.others.map((o) => `${dec(o.price, 2)} at ${o.book}`).join(', ')}`),
     x.background?.length > 0 && el('ul', { class: 'plain small muted' }, x.background.map((s) => el('li', {}, s)))];
 }
@@ -347,7 +348,7 @@ function predictionCard(d) {
   const n = whole(p);
   const names = [d.home.name, 'Draw', d.away.name];
   const from = d.started ? 'This prediction was saved before kick-off and has not changed since.'
-    : p.source === 'model' ? 'No bookmaker has odds for this match yet, so this uses past results and shots only. It will get more accurate once odds appear.'
+    : p.source === 'model' ? 'No bookmaker has odds for this match yet, so this uses the team analysis alone. It will get more accurate once odds appear.'
       : p.kind === 'manual' ? `Based on the odds you entered (${p.label}).` : `Based on ${p.label} odds.`;
   return card(d.started ? 'Prediction before kick-off' : 'Prediction',
     el('div', { class: 'pick' }, `${pick.text}, ${pick.shown}% `, el('span', { class: 'muted small' }, strength(pick.best))),
@@ -360,7 +361,8 @@ function predictionCard(d) {
       el('div', {}, 'Both teams score', el('b', {}, pct(p.btts))),
       p.over15 !== undefined && el('div', {}, 'Over 1.5 / 3.5 goals', el('b', {}, `${pct(p.over15)} / ${pct(p.over35)}`))),
     p.topScores && el('p', { class: 'source' }, `Likeliest scores: ${p.topScores.map((s) => `${s.h}-${s.a} (${pct(s.p)})`).join(', ')}`),
-    p.missing && el('p', { class: 'source warn' }, `${p.missing} has no odds for this match, so ${p.source === 'model' ? 'past results are' : `${p.label} is`} used instead.`),
+    p.missing && el('p', { class: 'source warn' }, `${p.missing} has no odds for this match, so ${p.source === 'model' ? 'the team analysis is' : `${p.label} is`} used instead.`),
+    d.reasons.length > 0 && el('ul', { class: 'moves' }, d.reasons.map((r) => el('li', {}, r))),
     el('p', { class: 'source' }, `${from} Result after 90 minutes, without extra time.`));
 }
 
@@ -467,13 +469,35 @@ function formCard(d) {
   d.h2h.length > 0 && el('div', { style: 'margin-top:16px' }, el('h3', {}, 'Past meetings'), el('ul', { class: 'plain small' }, d.h2h.map((g) => el('li', {}, `${date(g.date)}: ${g.home} ${score(g)} ${g.away}`)))));
 }
 
-function modelCard(d) {
-  if (!d.model || d.prediction?.source !== 'odds') return null;
-  const n = whole(d.model);
-  const gap = Math.max(...['pHome', 'pDraw', 'pAway'].map((k) => Math.abs(d.model[k] - d.prediction[k])));
-  return card('Second opinion: past results only',
-    el('p', {}, `${d.home.name} ${n[0]}%, draw ${n[1]}%, ${d.away.name} ${n[2]}%. `, gap < 0.07 ? 'This agrees with the prediction above.' : 'This differs from the prediction above, often because of news that past results cannot show.'),
-    el('p', { class: 'source' }, 'This does not know about news. In tests on past matches it was less accurate than the odds, so it is shown only for comparison.'));
+const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+
+/** The two teams compared aspect by aspect. No odds are used here. */
+function analysisCard(d) {
+  const list = d.aspects ?? [];
+  if (!list.length) return card('Team analysis', el('p', { class: 'muted' }, 'There are not enough recent matches of these teams to compare them.'));
+  const cell = (x, side, better) => el('div', { class: `cell ${side} ${better === side ? 'better' : ''}` },
+    x ? [el('div', {}, better === side && el('span', { class: 'ahead' }, 'Better'), x.rank && el('b', {}, `${ordinal(x.rank)} of ${x.of}`)), el('div', { class: x.rank ? 'small muted' : '' }, x.text)]
+      : el('span', { class: 'muted' }, 'No data'));
+  const rows = (some) => some.map((x) => el('div', { class: 'aspect', role: 'listitem' }, el('div', { class: 'what' }, x.title), cell(x.home, 'home', x.better), cell(x.away, 'away', x.better)));
+  const group = (title, some) => some.length > 0 && el('div', { class: 'aspects' }, el('h3', {}, title), el('div', { role: 'list' }, rows(some)));
+  const h = d.homeTeam.league;
+  const a = d.awayTeam.league;
+  const m = d.model;
+  const n = m && whole(m);
+  const odds = d.prediction?.source === 'odds' ? d.prediction : null;
+  const keys = ['pHome', 'pDraw', 'pAway'];
+  const gap = m && odds && keys.map((k) => m[k] - odds[k]);
+  const most = gap ? gap.reduce((x, y, i) => (Math.abs(y) > Math.abs(gap[x]) ? i : x), 0) : 0;
+  return card('Team analysis',
+    d.verdict && el('p', { class: 'verdict' }, d.verdict),
+    el('div', { class: 'aspecthead', 'aria-hidden': 'true' }, el('span', {}, logo(d.home), d.home.name), el('span', {}, d.away.name, logo(d.away))),
+    group('What counts most', list.filter((x) => x.counts)), group('Also worth knowing', list.filter((x) => !x.counts)),
+    h && a && h !== a && list.some((x) => x.counts) && el('p', { class: 'source' }, `Places are within each team's own league (${h} and ${a}), so they cannot be compared directly.`),
+    m && el('div', { class: 'own' }, el('h3', {}, 'What this analysis says on its own'), bar({ ...d, prediction: m }),
+      el('div', { class: 'nums' }, [d.home.name, 'Draw', d.away.name].map((t, i) => el('span', {}, `${t} ${n[i]}%`))),
+      gap && el('p', {}, Math.abs(gap[most]) < 0.07 ? 'The bookmakers broadly agree with it.'
+        : `The bookmakers give ${most === 1 ? 'the draw' : most ? d.away.name : d.home.name} ${gap[most] > 0 ? 'less' : 'more'} chance (${pct(odds[keys[most]])}). This is often because of injuries or other news that past matches cannot show.`)),
+    m && el('p', { class: 'source' }, 'The first group decides the percentages of this analysis. In tests on past matches the second group added almost nothing, so it is there only to complete the picture.'));
 }
 
 function renderDetail(d, keepScroll) {
@@ -481,8 +505,8 @@ function renderDetail(d, keepScroll) {
   const top = box.scrollTop;
   box.replaceChildren(el('div', { class: 'inner' },
     el('button', { class: 'back', onclick: () => { closeMatch(); render(); } }, `← ${{ matches: 'Back', picks: 'Back to best picks', risky: 'Back to risky bets', live: 'Back to live scores' }[view]}`),
-    headCard(d), singleCard(d), predictionCard(d), d.reasons.length > 0 && card('Why', el('ul', {}, d.reasons.map((r) => el('li', {}, r)))),
-    lineupCard(d), absenceCard(d), newsCard(d), oddsCard(d), statsCard(d), formCard(d), modelCard(d),
+    headCard(d), analysisCard(d), predictionCard(d), singleCard(d),
+    lineupCard(d), absenceCard(d), newsCard(d), oddsCard(d), statsCard(d), formCard(d),
     d.problems.length > 0 && el('p', { class: 'source warn' }, `Missing right now: ${d.problems.join('; ')}.`),
     el('p', { class: 'small muted' }, `Updated at ${new Date(d.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}. This page refreshes by itself. A prediction is a probability, not a certainty.`)));
   box.scrollTop = keepScroll ? top : 0;

@@ -185,3 +185,20 @@ td:not(:first-child) { white-space: nowrap; }
 .single { display: grid; gap: 8px; }
 .rowpick { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--line-2); font-size: 13px; }
 .rowpick b { color: var(--accent); }
+.verdict { font-size: 16px; line-height: 1.55; margin-bottom: 16px; }
+.aspecthead { display: flex; justify-content: space-between; gap: 12px; font-weight: 650; }
+.aspecthead span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.aspecthead img, .aspecthead .nologo { width: 24px; height: 24px; object-fit: contain; }
+.aspects { margin-top: 14px; }
+.aspects h3 { color: var(--accent); }
+.aspect { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.what { grid-column: 1 / -1; text-align: center; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.cell { padding: 7px 11px; border-radius: 9px; border: 1px solid transparent; min-width: 0; overflow-wrap: anywhere; }
+.cell.away { text-align: right; }
+.cell.better { background: var(--select); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.ahead { font-size: 12px; font-weight: 650; color: var(--good); margin-right: 8px; }
+.own { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.own .bar { height: 12px; }
+.own .nums { font-size: 13px; }
+.own p { margin-top: 8px; }
+.moves { margin-top: 14px; font-size: 14px; }
