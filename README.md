@@ -12,7 +12,7 @@ It needs [Node.js](https://nodejs.org) 22 or newer, and nothing else.
 
 Matches for the next two weeks (during a long break of the European cups, the Bundesliga or the Coppa Italia, their next round) in Serie A, Serie B, Coppa Italia, Supercoppa, Champions League, Europa League, Conference League, Premier League, FA Cup, League Cup, La Liga, Copa del Rey, Bundesliga, DFB-Pokal, Ligue 1, Coupe de France and Eredivisie.
 
-Open a match to see:
+Pick a day, a competition or a team in the list, then open a match. Its page has five parts: Summary, Analysis, News, Stats and Odds. They contain:
 
 - **Team analysis:** the two teams compared without any odds: results, attack, defence, chances, home and away, corners, discipline, form, rest, missing players and past meetings, with a short conclusion and its own percentages.
 - **Expected shots and corners:** shots, shots on target and corners for each team and the match, with the usual range. On 10,309 past matches the team expected to have more did so 70% of the time for shots, 69% for shots on target and 65% for corners; match totals were barely better than the league average.
