@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { aspects, assess, rankings, rate, verdict } from '../src/assess.js';
 import { absences, restDays, returnDate, seasonStats, squadOf } from '../src/analysis.js';
 import { parseCsv, parseDate, seasonStart, toFixtures, toMatches } from '../src/data.js';
 import { createEngine } from '../src/engine.js';
@@ -60,6 +61,38 @@ test('the model favours stronger teams and never sees the future', () => {
   assert.deepEqual(predict(fit(changed, { asOf }), 'Inter', 'Verona'), p);
   const model = fit(SERIE_A, { asOf });
   assert.ok(predict(model, 'Roma', 'Milan', { neutral: true }).pHome < predict(model, 'Roma', 'Milan').pHome);
+});
+
+test('the team analysis favours stronger teams, never sees the future and explains itself', () => {
+  const asOf = Date.UTC(2025, 9, 25);
+  const full = SERIE_A.map((m) => ({ ...m, hs: 5 * m.hg + 6, as: 5 * m.ag + 4, hst: 2 * m.hg, ast: 2 * m.ag, hc: 5, ac: 4, hy: 2, ay: 2, hr: 0, ar: 0, hxg: null, axg: null }));
+  const ratings = rate(full, { asOf });
+  const p = assess(ratings, 'Inter', 'Verona');
+  close(p.pHome + p.pDraw + p.pAway, 1, 1e-9);
+  assert.ok(p.pHome > 0.55 && p.pHome > assess(ratings, 'Verona', 'Inter').pAway && p.xgHome > p.xgAway);
+  assert.deepEqual(assess(rate(full.map((m) => (m.date >= asOf ? { ...m, hg: 9, hs: 40 } : m)), { asOf }), 'Inter', 'Verona'), p);
+  close(assess(ratings, 'Roma', 'Milan', { neutral: true }).pHome, assess(ratings, 'Milan', 'Roma', { neutral: true }).pAway, 1e-9);
+  assert.ok(Number.isFinite(assess(ratings, 'Inter', 'Newcomer').pHome));
+
+  const season = full.filter((m) => m.season === 2025);
+  const teams = Object.keys(TEAMS);
+  const ranks = rankings({ season, teams, ratings });
+  assert.equal(rankings({ season: season.slice(0, 3), teams: ['Inter'], ratings }), null, 'too early in the season');
+  assert.ok(ranks.attack.get('Inter').rank < ranks.attack.get('Verona').rank);
+  const side = (team, extra) => ({ league: 'Serie A', team, ranks, recent: [{ result: 'W' }], rest: 7, absences: [], ...extra });
+  const match = { home: { id: '1', name: 'Inter' }, away: { id: '2', name: 'Verona' } };
+  const met = [2, 3, 1].map((n) => ({ homeId: '2', homeScore: 0, awayScore: n }));
+  const missing = [{ name: 'Key Man', regular: true, certainty: 'out' }, { name: 'Rumour', regular: true, certainty: 'check' }];
+  const all = aspects({ match, home: side('Inter'), away: side('Verona', { rest: 3, recent: [{ result: 'L' }], absences: missing }), h2h: met });
+  const by = Object.fromEntries(all.map((x) => [x.key, x]));
+  assert.deepEqual(['attack', 'form', 'rest', 'absences', 'meetings'].map((k) => by[k].better), Array(5).fill('home'));
+  assert.equal(by.absences.away.text, 'Key Man');
+  assert.equal(by.meetings.home.text, 'Won 3 of the last 3');
+  assert.match(verdict(match, all, p), /^Inter are ahead on .*attack.*in total/);
+  const foreign = aspects({ match, home: side('Inter'), away: side('Verona', { league: 'La Liga' }) });
+  assert.equal(foreign.find((x) => x.key === 'attack').better, null, 'places in different leagues are not compared');
+  const nothing = side(null, { league: null, ranks: null, recent: [], rest: null });
+  assert.deepEqual(aspects({ match, home: nothing, away: nothing }), []);
 });
 
 test('season statistics split home and away', () => {
@@ -327,7 +360,8 @@ test('uses odds first, results when there are none, and nothing when it knows no
   const d = await engine.detail('ita.1', '1');
   assert.equal(d.homeTeam.table.rank, 1);
   assert.equal(d.homeTeam.news[0].topics[0], 'injury');
-  assert.ok(d.reasons.length && d.model && d.movement);
+  assert.ok(d.reasons.length && d.model && d.movement && Array.isArray(d.aspects) && d.verdict);
+  assert.ok(!('ranks' in d.homeTeam), 'working data is not published');
   assert.equal(await engine.detail('ita.1', '12345'), null);
   assert.equal(await engine.detail('nope', '1'), null);
 });
@@ -470,6 +504,9 @@ test('bets take the best price, stay within the ranges and are ranked by value',
   close(win.p, P_ODDS.pHome, 1e-9);
   close(win.value, P_ODDS.pHome * 1.52 - 1, 1e-9);
   assert.deepEqual(evaluate(offers, { ...P_ODDS, source: 'model' }).bets, []);
+  const other = evaluate(offers, P_ODDS, { model: { ...P_ODDS, pHome: 0.4, pDraw: 0.3, pAway: 0.3 } });
+  assert.deepEqual(other.bets.map((b) => [b.key, b.value]), bets.map((b) => [b.key, b.value]), 'the team analysis is shown but does not change the choice');
+  close(other.bets.find((b) => b.key === '1').own, 0.4, 1e-9);
   const d = describe(win, pre('9', Date.now() + HOUR));
   assert.deepEqual([d.text, d.kind, d.price], ['A to win', 'match', 1.52]);
   const all = [d, { ...d, key: 'GG', value: d.value - 0.1 }, { ...d, id: '10', value: 0.1 }, { ...d, id: '11', date: Date.now() - 1 }];
