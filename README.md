@@ -64,13 +64,15 @@ Scores, goalscorers and red cards of today's matches, refreshed every 30 seconds
 
 ## How it predicts
 
-Bookmakers' odds react to injuries, line-ups and form within minutes, so the app starts from them. It removes the bookmaker's margin, corrects a small bias against favourites, and works out the chance of every score. If a match has no odds yet, it uses the team analysis.
+Bookmakers' odds react to injuries, line-ups and form within minutes, so the app starts from them. It removes the bookmaker's margin (more from outsiders, where bookmakers take more) and works out the chance of every score, corrected for how often each score really happens. If a match has no odds yet, it uses the team analysis.
 
 This was tested, not assumed:
 
 - The team analysis was built by trying about twenty aspects of each team on seasons 2019/20 to 2024/25. Goals and shots on target, total shots, and points per match carry nearly all the information. Form, rest, past meetings, cards and corners added almost nothing once those are known, so the page shows them but does not count them.
 - It is clearly better than the simpler results model it replaced (log loss 0.9863 against 0.9919 below; 47.0% of results right against 45.4% on 3,071 matches of Serie B, the Championship and the Eredivisie, which were not used to build it).
 - Mixing it into the odds still made predictions and bets worse, on 9,651 matches. So the final percentages and the choice of bets come from the odds, and the analysis stands next to them as an independent opinion.
+- Some scores happen more often than expected goals suggest (2-2, 1-2, 2-1, 1-1) and some less (0-0, 3-0, 2-0). Corrections measured on 19,883 matches up to 2024/25 made the chances of scores, team goals and both teams to score more accurate on 4,769 later matches (log loss of the exact score 2.8811 against 2.8870), and on score chances in each of the eight seasons tested. They do not change who is the favourite.
+- The score shown always agrees with the predicted result. Showing the likeliest score of all would be right more often (13.8% against 11.4%), but it would be a draw in 64% of matches.
 - In 989 matches, odds moved against teams with missing regulars, and by kick-off the absences added nothing measurable. Adjusting for news again would count it twice.
 
 Accuracy on 2,496 matches in the five big leagues (2025/26 up to 21 December 2026):
@@ -82,7 +84,7 @@ Accuracy on 2,496 matches in the five big leagues (2025/26 up to 21 December 202
 | Team analysis alone | 52.6% | 0.9863 |
 | League averages only | 44.3% | 1.0712 |
 
-It got over/under 2.5 goals right 58.8% of the time, both teams to score 56.5%, and the exact score 11.5%. Run `node bot.js backtest` to repeat the test.
+It got over/under 2.5 goals right 59.0% of the time, both teams to score 57.0%, and the exact score 11.6%. Run `node bot.js backtest` to repeat the test.
 
 **This will not make money from betting.** The predictions come from the bookmakers' own odds, and their margin is on top.
 
