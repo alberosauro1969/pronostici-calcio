@@ -2,10 +2,18 @@
 
 import { scoreMatrix, summarise } from './model.js';
 
-// Odds slightly understate favourites. Raising probabilities to this power corrects it;
-// chosen on 2023/24 and 2024/25, and it also helped on later, unseen matches.
-export const SHARPEN = 1.1;
 export const RHO = -0.05;
+
+// How often each score really happens, compared with what expected goals alone suggest: rows are home goals 0-4,
+// columns away goals 0-4. Measured on 19,883 matches of nine leagues (2019/20 to 2024/25), pulled a little
+// towards 1, and checked on 4,769 later ones.
+const REAL = [
+  [0.902, 1.007, 0.974, 0.959, 0.958],
+  [1.035, 1.065, 1.089, 0.997, 1.031],
+  [0.929, 1.069, 1.142, 1.064, 0.937],
+  [0.918, 0.952, 1.039, 1.053, 1.009],
+  [0.962, 0.871, 0.986, 1.079, 1.008],
+];
 
 /** American odds ("+165", -240, "EVEN") -> decimal odds, or null. */
 export function toDecimal(v) {
@@ -27,6 +35,28 @@ export function implied(odds, power = 1) {
   return p.map((x) => x / s);
 }
 
+/**
+ * Decimal odds -> fair probabilities (Shin's method). Bookmakers take more margin on outsiders than on
+ * favourites, so taking the same share off every price would understate favourites.
+ */
+export function fairChances(odds) {
+  const even = implied(odds);
+  if (!even) return null;
+  const raw = odds.map((o) => 1 / o);
+  const total = raw.reduce((a, b) => a + b);
+  if (total <= 1) return even; // no margin to remove
+  const share = (z) => raw.map((x) => (Math.sqrt(z * z + (4 * (1 - z) * x * x) / total) - z) / (2 * (1 - z)));
+  let low = 0;
+  let high = 0.5;
+  for (let i = 0; i < 40; i++) {
+    const z = (low + high) / 2;
+    if (share(z).reduce((a, b) => a + b) > 1) low = z; else high = z;
+  }
+  const p = share(low);
+  const s = p.reduce((a, b) => a + b);
+  return p.map((x) => x / s);
+}
+
 const outcome = (x) => (x.h > x.a ? 0 : x.h === x.a ? 1 : 2);
 
 /** The likeliest score that agrees with the predicted result. */
@@ -35,6 +65,17 @@ export function pickScore(p) {
   const pick = probs.indexOf(Math.max(...probs));
   const s = p.topScores.find((x) => outcome(x) === pick) ?? p.topScores[0];
   return `${s.h}-${s.a}`;
+}
+
+/** The chance of every score. Win, draw and loss add up to `target` or, without one, to what the expected goals say. */
+export function scoreChances(xgHome, xgAway, target = null) {
+  const scores = scoreMatrix(xgHome, xgAway, RHO);
+  const sums = () => { const s = [0, 0, 0]; for (const x of scores) s[outcome(x)] += x.p; return s; };
+  const want = target ?? sums();
+  for (const x of scores) x.p *= REAL[x.h]?.[x.a] ?? 1;
+  const got = sums();
+  for (const x of scores) x.p *= want[outcome(x)] / got[outcome(x)];
+  return scores;
 }
 
 /** Finds the expected goals that best explain the odds, then matches win/draw/loss exactly. */
@@ -66,24 +107,18 @@ export function fromProbabilities(target, total = null) {
     }
     if (!moved) step /= 2;
   }
-  const scores = scoreMatrix(Math.exp(u), Math.exp(v), RHO);
-  const got = [0, 0, 0];
-  for (const x of scores) got[outcome(x)] += x.p;
-  for (const x of scores) x.p *= target[outcome(x)] / got[outcome(x)];
-  return { xgHome: Math.exp(u), xgAway: Math.exp(v), ...summarise(scores) };
+  return { xgHome: Math.exp(u), xgAway: Math.exp(v), ...summarise(scoreChances(Math.exp(u), Math.exp(v), target)) };
 }
 
 const triple = (o) => [o.home, o.draw, o.away];
 
 /** A prediction from one or more bookmakers; several are averaged. */
 export function predictFromOdds(list, total = null) {
-  const probs = list.map((o) => implied(triple(o))).filter(Boolean);
+  const probs = list.map((o) => fairChances(triple(o))).filter(Boolean);
   if (!probs.length) return null;
   const mean = [0, 1, 2].map((i) => probs.reduce((s, p) => s + p[i], 0) / probs.length);
-  const sharp = mean.map((p) => p ** SHARPEN);
-  const sum = sharp.reduce((a, b) => a + b);
   const ou = total && implied([total.over, total.under]);
-  return fromProbabilities(sharp.map((p) => p / sum), ou ? { line: total.line, over: ou[0] } : null);
+  return fromProbabilities(mean, ou ? { line: total.line, over: ou[0] } : null);
 }
 
 /** The bookmaker's built-in profit on this market, as a percentage. */

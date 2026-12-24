@@ -5,8 +5,7 @@
 // Player bets carry a far bigger margin: any of them lost 37%, the best-value ones about 8% (+-8).
 // Above 3.50 even the best-value bets lost heavily, so the risky page stops there.
 
-import { scoreMatrix } from './model.js';
-import { RHO } from './odds.js';
+import { scoreChances } from './odds.js';
 
 export const RANGES = { best: [1.3, 1.6], risky: [2, 3.5] };
 export const WIDE = [1.2, 2]; // for a match's own pick, when nothing is on offer at 1.30-1.60
@@ -37,12 +36,8 @@ function matchBetText(key, H, A) {
 
 /** The chance of any match bet, from the same score probabilities as the prediction. */
 function chances(p) {
-  const scores = scoreMatrix(p.xgHome, p.xgAway, RHO);
-  const want = [p.pHome, p.pDraw, p.pAway];
-  const got = [0, 0, 0];
-  const side = (x) => (x.h > x.a ? 0 : x.h === x.a ? 1 : 2);
-  for (const x of scores) got[side(x)] += x.p;
-  return (key) => scores.reduce((s, x) => s + (matchBetWon(key, x.h, x.a) ? (x.p * want[side(x)]) / got[side(x)] : 0), 0);
+  const scores = scoreChances(p.xgHome, p.xgAway, [p.pHome, p.pDraw, p.pAway]);
+  return (key) => scores.reduce((s, x) => s + (matchBetWon(key, x.h, x.a) ? x.p : 0), 0);
 }
 
 /* ---------- player bets ---------- */

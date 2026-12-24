@@ -6,8 +6,8 @@
 
 import { seasonStats } from './analysis.js';
 import { seasonStart } from './data.js';
-import { fit, predict, scoreMatrix, summarise } from './model.js';
-import { RHO } from './odds.js';
+import { fit, predict, summarise } from './model.js';
+import { scoreChances } from './odds.js';
 
 // How a team's expected goals follow from the ratings (Poisson regression, seasons 2019/20 to 2024/25).
 const W = { base: -0.3326, home: -0.0301, goals: 0.5876, goalsAgainst: -0.0225, shots: 0.3461, shotsAgainst: -0.1835, points: 0.0804, pointsAgainst: -0.0232 };
@@ -42,7 +42,7 @@ export function assess(r, home, away, { neutral = false } = {}) {
     + W.shots * Math.log(s[k]) + W.shotsAgainst * Math.log(s[o]) + W.points * r.points(own) + W.pointsAgainst * r.points(other));
   const h = side(home, away, neutral ? 0.5 : 1, 'xgHome', 'xgAway');
   const a = side(away, home, neutral ? 0.5 : 0, 'xgAway', 'xgHome');
-  return { xgHome: h, xgAway: a, ...summarise(scoreMatrix(h, a, RHO)) };
+  return { xgHome: h, xgAway: a, ...summarise(scoreChances(h, a)) };
 }
 
 // Shots, shots on target and corners. `spread`: how much results vary around the estimate, for one team
