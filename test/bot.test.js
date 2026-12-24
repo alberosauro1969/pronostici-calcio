@@ -12,11 +12,11 @@ import { parseCsv, parseDate, seasonStart, toFixtures, toMatches } from '../src/
 import { createEngine } from '../src/engine.js';
 import { createEspn, parseBooks, parseEvent, parseOdds, parseProps, parseReport } from '../src/espn.js';
 import { Cache } from '../src/http.js';
-import { fit, predict } from '../src/model.js';
+import { fit, predict, scoreMatrix } from '../src/model.js';
 import { betWon, bestBets, describe, evaluate, playerForm } from '../src/picks.js';
 import { createSnai } from '../src/snai.js';
 import { createNews, parseRss, rankNews, selectNews, topics } from '../src/news.js';
-import { fromProbabilities, implied, movement, pickScore, predictFromOdds, toDecimal } from '../src/odds.js';
+import { fairChances, fromProbabilities, implied, movement, pickScore, predictFromOdds, scoreChances, toDecimal } from '../src/odds.js';
 import { createApp } from '../src/server.js';
 import { buildSite, faults } from '../src/site.js';
 import { Settings, parseManual } from '../src/settings.js';
@@ -146,6 +146,29 @@ test('score probabilities reproduce the odds exactly', () => {
     close(p.over25, over, 0.08);
     assert.ok(p.over15 > p.over25 && p.over25 > p.over35);
   }
+});
+
+test('takes more margin off outsiders than off favourites', () => {
+  const odds = [1.4, 4.75, 7.5];
+  const [fair, even] = [fairChances(odds), implied(odds)];
+  close(fair.reduce((a, b) => a + b), 1, 1e-9);
+  assert.ok(fair[0] > even[0] && fair[2] < even[2]);
+  fairChances([2.7, 2.7, 2.7]).forEach((p) => close(p, 1 / 3, 1e-9));
+  assert.deepEqual(fairChances([3.1, 3.1, 3.1]), implied([3.1, 3.1, 3.1])); // no margin at all
+  assert.equal(fairChances([2, null, 3]), null);
+});
+
+test('score corrections change the scores, not the result', () => {
+  const sum = (scores, ok) => scores.filter(ok).reduce((s, x) => s + x.p, 0);
+  const s = scoreChances(1.5, 1.1, [0.5, 0.26, 0.24]);
+  close(sum(s, () => true), 1, 1e-9);
+  close(sum(s, (x) => x.h > x.a), 0.5, 1e-9); close(sum(s, (x) => x.h === x.a), 0.26, 1e-9);
+  const plain = scoreMatrix(1.5, 1.1, -0.05);
+  const own = scoreChances(1.5, 1.1);
+  close(sum(own, (x) => x.h > x.a), sum(plain, (x) => x.h > x.a), 1e-9);
+  const at = (list, h, a) => list.find((x) => x.h === h && x.a === a).p;
+  assert.ok(at(own, 0, 0) < at(plain, 0, 0) && at(own, 2, 2) > at(plain, 2, 2));
+  assert.ok(own.every((x) => x.p >= 0));
 });
 
 test('averages bookmakers, ignores broken ones, and agrees with itself', () => {
