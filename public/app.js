@@ -382,7 +382,12 @@ function singleCard(d) {
 function scoresCard(p) {
   if (!p?.topScores) return null;
   const line = (label, chance) => el('div', { class: 'chance' }, el('span', {}, label), el('div', { class: 'meter', 'aria-hidden': 'true' }, el('span', { style: `width:${Math.round(chance * 100)}%` })), el('b', {}, pct(chance)));
+  const g = p.group;
+  const names = g?.scores.map((s) => (s === 'X' ? 'Any draw' : s.replace('-', '–')));
   return el('section', { class: 'card' }, more('All goals and scores',
+    g && el('div', { class: 'scoregroup' }, el('h3', {}, 'Best group of scores'),
+      el('div', { class: 'call' }, el('b', {}, names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]), el('div', { class: 'odds' }, el('strong', {}, pct(g.p)), el('small', {}, 'likely'))),
+      el('p', { class: 'small muted' }, `Worth playing at ${dec(g.fair, 2)} or more. Listed under ${g.lists.join(' and ')}.`)),
     el('div', { class: 'two' }, el('div', {}, el('h3', {}, 'Goals'), line('Over 1.5', p.over15), line('Over 2.5', p.over25), line('Over 3.5', p.over35), line('Both score', p.btts)),
       el('div', {}, el('h3', {}, 'Likeliest scores'), p.topScores.slice(0, 4).map((s) => line(`${s.h} – ${s.a}`, s.p))))));
 }

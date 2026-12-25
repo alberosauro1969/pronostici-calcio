@@ -157,6 +157,9 @@ li + li { margin-top: 6px; }
 .chance { display: grid; grid-template-columns: 84px 1fr 44px; align-items: center; gap: 10px; padding: 5px 0; font-size: 15px; }
 .chance b { text-align: right; font-variant-numeric: tabular-nums; }
 
+.scoregroup { display: grid; gap: 8px; margin: 4px 0 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.scoregroup h3 { margin: 0; }
+
 .sides { display: flex; justify-content: space-between; gap: 12px; font-weight: 700; margin-bottom: 8px; }
 .sides span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .sides img, .sides .nologo { width: 26px; height: 26px; object-fit: contain; }
