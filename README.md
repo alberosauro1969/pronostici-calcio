@@ -73,6 +73,7 @@ This was tested, not assumed:
 - Mixing it into the odds still made predictions and bets worse, on 9,651 matches. So the final percentages and the choice of bets come from the odds, and the analysis stands next to them as an independent opinion.
 - Some scores happen more often than expected goals suggest (2-2, 1-2, 2-1, 1-1) and some less (0-0, 3-0, 2-0). Corrections measured on 19,883 matches up to 2024/25 made the chances of scores, team goals and both teams to score more accurate on 4,769 later matches (log loss of the exact score 2.8811 against 2.8870), and on score chances in each of the eight seasons tested. They do not change who is the favourite.
 - The score shown always agrees with the predicted result. Showing the likeliest score of all would be right more often (13.8% against 11.4%), but it would be a draw in 64% of matches.
+- The best group of scores is the likeliest of the groups that betting sites sell as one bet. On 2,385 recent matches it came in 41% of the time (the app expected 39%). The price it needs is shown because bookmakers usually pay less than that.
 - In 989 matches, odds moved against teams with missing regulars, and by kick-off the absences added nothing measurable. Adjusting for news again would count it twice.
 
 Accuracy on 2,496 matches in the five big leagues (2025/26 up to 21 December 2026):
