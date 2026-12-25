@@ -78,6 +78,30 @@ export function scoreChances(xgHome, xgAway, target = null) {
   return scores;
 }
 
+// Groups of scores sold as one bet, by the name of their list on the betting site. X is any draw.
+const GROUPS = {
+  'Ris esatto a gruppi': ['0-0 1-0 0-1 1-1', '2-0 3-0 4-0', '2-1 3-1 4-1', '3-2 4-2 4-3', '2-2 3-3 4-4', '0-2 0-3 0-4', '1-2 1-3 1-4', '2-3 2-4 3-4'],
+  'Cluster ris esatti': ['1-0 2-0 3-0', '0-1 0-2 0-3', '4-0 5-0 6-0', '0-4 0-5 0-6', '2-1 3-1 4-1', '1-2 1-3 1-4', '3-2 4-2 4-3 5-1', '2-3 2-4 3-4 1-5', 'X'],
+  'Ris esatto multi 1': ['0-0 1-1', '2-2 3-3 4-4', '1-0 2-0 2-1', '0-1 0-2 1-2', '3-0 3-1 3-2', '0-3 1-3 2-3', '4-1 4-2 4-3', '1-4 2-4 3-4'],
+  'Ris esatto multi 4': ['0-0 1-0 0-1 1-1', '2-0 2-1 3-0 3-1', '0-2 1-2 0-3 1-3', '2-2 2-3 3-2 3-3', '4-0 4-1 4-2 4-3', '0-4 1-4 2-4 3-4'],
+  'Ris esatto multi 5': ['0-0 1-0 0-1', '2-0 3-0 4-0', '0-2 0-3 0-4', '1-1 2-1 1-2 2-2', '3-1 3-2 4-1 4-2', '1-3 2-3 1-4 2-4'],
+};
+
+/** The likeliest of these groups, the lists that sell it and the lowest price that pays for its risk. */
+export function bestGroup(p) {
+  if (!(p?.xgHome > 0 && p.xgAway > 0)) return null;
+  const chance = new Map([['X', p.pDraw]]);
+  for (const x of scoreChances(p.xgHome, p.xgAway, [p.pHome, p.pDraw, p.pAway])) chance.set(`${x.h}-${x.a}`, x.p);
+  let best = null;
+  for (const group of new Set(Object.values(GROUPS).flat())) {
+    const scores = group.split(' ');
+    const sum = scores.reduce((s, x) => s + chance.get(x), 0);
+    if (!best || sum > best.p) best = { group, scores, p: sum };
+  }
+  const { group, ...rest } = best;
+  return { ...rest, fair: Math.ceil(100 / best.p) / 100, lists: Object.keys(GROUPS).filter((k) => GROUPS[k].includes(group)) };
+}
+
 /** Finds the expected goals that best explain the odds, then matches win/draw/loss exactly. */
 export function fromProbabilities(target, total = null) {
   const cost = (u, v) => {

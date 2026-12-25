@@ -1,7 +1,7 @@
 // Which odds a prediction is based on. Runs in the app and, for the website, in the browser,
 // so it must not use anything that only exists in Node.js.
 
-import { implied, pickScore, predictFromOdds } from './odds.js';
+import { bestGroup, implied, pickScore, predictFromOdds } from './odds.js';
 
 export class InputError extends Error {}
 
@@ -48,7 +48,7 @@ export function predictionFrom(books, model, choices) {
   let prediction = null;
   if (p) prediction = { ...p, source: 'odds', label: choice.label, kind: choice.kind, missing: choice.missing ?? null };
   else if (model) prediction = { ...model, source: 'model', label: 'Team analysis only', kind: 'model', missing: null };
-  if (prediction) prediction.score = pickScore(prediction);
+  if (prediction) Object.assign(prediction, { score: pickScore(prediction), group: bestGroup(prediction) });
   return prediction;
 }
 
