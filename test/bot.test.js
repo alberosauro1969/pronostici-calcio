@@ -16,7 +16,7 @@ import { fit, predict, scoreMatrix } from '../src/model.js';
 import { betWon, bestBets, describe, evaluate, playerForm } from '../src/picks.js';
 import { createSnai } from '../src/snai.js';
 import { createNews, parseRss, rankNews, selectNews, topics } from '../src/news.js';
-import { fairChances, fromProbabilities, implied, movement, pickScore, predictFromOdds, scoreChances, toDecimal } from '../src/odds.js';
+import { bestGroup, fairChances, fromProbabilities, implied, movement, pickScore, predictFromOdds, scoreChances, toDecimal } from '../src/odds.js';
 import { createApp } from '../src/server.js';
 import { buildSite, faults } from '../src/site.js';
 import { Settings, parseManual } from '../src/settings.js';
@@ -169,6 +169,20 @@ test('score corrections change the scores, not the result', () => {
   const at = (list, h, a) => list.find((x) => x.h === h && x.a === a).p;
   assert.ok(at(own, 0, 0) < at(plain, 0, 0) && at(own, 2, 2) > at(plain, 2, 2));
   assert.ok(own.every((x) => x.p >= 0));
+});
+
+test('finds the likeliest group of scores', () => {
+  const p = predictFromOdds([{ home: 1.95, draw: 3.4, away: 4.2 }], { line: 2.5, over: 2.1, under: 1.75 });
+  const g = bestGroup(p);
+  assert.deepEqual(g.scores, ['0-0', '1-0', '0-1', '1-1']);
+  assert.deepEqual(g.lists, ['Ris esatto a gruppi', 'Ris esatto multi 4']);
+  const all = scoreChances(p.xgHome, p.xgAway, [p.pHome, p.pDraw, p.pAway]);
+  close(g.p, all.filter((x) => x.h < 2 && x.a < 2).reduce((s, x) => s + x.p, 0), 1e-9);
+  assert.ok(g.fair * g.p >= 1 && (g.fair - 0.011) * g.p < 1);
+  const strong = (home, away) => bestGroup(predictFromOdds([{ home, draw: 5.5, away }], { line: 2.5, over: 1.6, under: 2.4 })).scores;
+  assert.deepEqual(strong(1.33, 9), ['2-0', '2-1', '3-0', '3-1']);
+  assert.deepEqual(strong(9, 1.33), ['0-2', '1-2', '0-3', '1-3']);
+  assert.equal(bestGroup({ pHome: 0.5, pDraw: 0.3, pAway: 0.2 }), null);
 });
 
 test('averages bookmakers, ignores broken ones, and agrees with itself', () => {
